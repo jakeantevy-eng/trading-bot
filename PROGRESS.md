@@ -29,7 +29,7 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
 - Run #1 (Thu 22:14 -> Fri 17:05): lost Friday's stock session. Power log: charger kept dropping
   overnight, Mac on battery from 07:24; Mac logged lid CLOSED 09:05 -> 16:57 ('Clamshell Sleep'),
   though Jake says the lid was open. Only 59% of time covered. Data kept in data/.
-- Run #2 fix: Jake to run `sudo pmset -a disablesleep 1` (blocks all sleep, even lid-closed);
+- Run #2 fix: DONE Fri 2026-12-11 via Mac password box: `sudo pmset -a disablesleep 1` (blocks all sleep, even lid-closed);
   undo after with `sudo pmset -a disablesleep 0`.
 - Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
 
