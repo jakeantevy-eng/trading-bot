@@ -1,0 +1,22 @@
+# Settings for the trading bot. Fake money only (Alpaca paper).
+alpaca:
+  trading_url: https://paper-api.alpaca.markets
+  crypto_stream: wss://stream.data.alpaca.markets/v1beta3/crypto/us
+  stock_stream: wss://stream.data.alpaca.markets/v2/iex   # free stock feed (IEX only)
+
+symbols:
+  crypto: [BTC/USD, ETH/USD]
+  stocks: [SPY, QQQ]
+
+recorder:
+  data_dir: data
+  logs_dir: logs
+  book_levels: 20
+  flush_seconds: 30
+  disk_cap_gb: 20
+  disk_warn_fraction: 0.8
+  crypto_silence_alert_seconds: 60   # crypto trades 24/7, so silence this long is a problem
+
+latency:
+  every_seconds: 60
+  window: 60    # how many recent samples the p50/p95/p99 use
