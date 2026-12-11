@@ -9,7 +9,7 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
 1. Setup: laptop check, Alpaca paper account + keys, folders, git (save history).  DONE
 2. Recorder: collect live BTC, ETH, SPY, QQQ data for 24h+, check it is clean.  <-- NOW
 3. Simulator: build the fake-market tester and prove it can't cheat (tests).
-4. Run all 12 strategies in the simulator, same rules, same report card. HFT ones twice.
+4. Run all 14 strategies in the simulator, same rules, same report card. HFT ones twice.
 5. Practice trading on Alpaca paper for 14+ days; compare to simulator.
 
 # Setup steps (Phase 0)
@@ -33,11 +33,13 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
   undo after with `sudo pmset -a disablesleep 0`.
 - Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
 
-# The 12 experiments (all equal)
+# The 14 experiments (all equal, same fake-money limits and report card)
 1 Buy and hold, 2 Coin flip, 3 Moving-average cross, 4 Momentum,
 5 Opening-range breakout (real 9:30 AM New York stock open), 6 Channel breakout, 7 RSI,
 8 VWAP, 9 Bollinger bands, 10 SPY/QQQ pairs, 11 HFT order-book imbalance scalper,
-12 HFT market maker.
+12 HFT market maker,
+13 Trend following with volatility sizing: follow the price's direction, and bet smaller when prices are jumping around a lot.
+14 Momentum rotation: once a week, put the money into whichever of BTC, ETH, SPY and QQQ has risen most lately (or stay out if none are rising).
 - Stock strategies trade 9:30 AM to 4 PM New York time only.
 - 11 and 12 run on crypto only (Alpaca has no stock order book). Each runs twice:
   A "perfect world" (instant fills, no fees), B "real world" (measured delay, line-waiting,

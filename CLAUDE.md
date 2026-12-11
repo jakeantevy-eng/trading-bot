@@ -81,11 +81,13 @@ yourself.
   Tell me how to keep the laptop awake and what happens if it sleeps.
 - Phase 2: Build the backtester. Prove it with tests: a zero-signal strategy has PnL = -fees;
   a look-ahead strategy must be caught by a test that fails on future data access.
-- Phase 3: Implement all 12 strategies as equal main experiments:
+- Phase 3: Implement all 14 strategies as equal main experiments:
   1 buy and hold, 2 coin flip, 3 moving-average cross, 4 momentum, 5 opening-range breakout
   (uses the real 9:30 AM New York stock open), 6 channel breakout, 7 RSI, 8 VWAP,
   9 Bollinger bands, 10 SPY/QQQ pairs, 11 HFT order-book imbalance scalper (crypto),
-  12 HFT market maker (crypto). Run 11 and 12 twice: once with perfect fills, and once
+  12 HFT market maker (crypto), 13 trend following with volatility sizing, 14 momentum
+  rotation across BTC, ETH, SPY and QQQ (up-only, rebalanced weekly). All 14 use the same
+  fake-money risk limits and report card. Run 11 and 12 twice: once with perfect fills, and once
   with realistic home-internet delay, waiting in line behind other orders, bad fills and fees.
   For each, report: Sharpe (annualized, after
   costs), max drawdown, turnover, win rate, average profit per trade in ticks vs average
