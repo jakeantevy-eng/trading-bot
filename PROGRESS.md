@@ -1,7 +1,7 @@
 State: project progress tracker (not a rules file). Last updated 2026-12-10.
 
 # Where we are
-- Current phase: Phase 1 (recorder) — 24h recording RUNNING, started Thu 2026-12-10 22:14 New York time, auto-stops Fri 2026-12-11 22:14.
+- Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
 - Broker: Alpaca free paper account (fake money). US-based, so no Binance.
 - Money: fake money only. Real-money step removed from CLAUDE.md (approved by Jake 2026-12-10).
 
@@ -26,6 +26,11 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
 - Recorder process id is in logs/recorder.pid. Stop early: kill <that number>.
 - Check data: uv run python -m trading_bot.data.quality
 - Trial run 2026-12-10 showed sleep effect: laptop slept ~8 min, recording stopped, then auto-reconnected on wake.
+- Run #1 (Thu 22:14 -> Fri 17:05): lost Friday's stock session. Power log: charger kept dropping
+  overnight, Mac on battery from 07:24; Mac logged lid CLOSED 09:05 -> 16:57 ('Clamshell Sleep'),
+  though Jake says the lid was open. Only 59% of time covered. Data kept in data/.
+- Run #2 fix: Jake to run `sudo pmset -a disablesleep 1` (blocks all sleep, even lid-closed);
+  undo after with `sudo pmset -a disablesleep 0`.
 - Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
 
 # The 12 experiments (all equal)
