@@ -1,13 +1,13 @@
 State: project progress tracker (not a rules file). Last updated 2026-12-10.
 
 # Where we are
-- Current phase: Phase 0 (setup), in progress.
+- Current phase: Phase 1 (recorder) — 24h recording RUNNING, started Thu 2026-12-10 22:14 New York time, auto-stops Fri 2026-12-11 22:14.
 - Broker: Alpaca free paper account (fake money). US-based, so no Binance.
 - Money: fake money only. Real-money step removed from CLAUDE.md (approved by Jake 2026-12-10).
 
 # The plan (5 steps)
-1. Setup: laptop check, Alpaca paper account + keys, folders, git (save history).  <-- NOW
-2. Recorder: collect live BTC, ETH, SPY, QQQ data for 24h+, check it is clean.
+1. Setup: laptop check, Alpaca paper account + keys, folders, git (save history).  DONE
+2. Recorder: collect live BTC, ETH, SPY, QQQ data for 24h+, check it is clean.  <-- NOW
 3. Simulator: build the fake-market tester and prove it can't cheat (tests).
 4. Run all 12 strategies in the simulator, same rules, same report card. HFT ones twice.
 5. Practice trading on Alpaca paper for 14+ days; compare to simulator.
@@ -17,7 +17,16 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
        Ping to Alpaca ~31 ms; one web request to Alpaca paper ~112 ms. Plenty for this project.
 - [x] b. Jake made the Alpaca paper account (2026-12-10).
 - [x] c. Paper keys in .env. Read-only check passed 2026-12-10: account ACTIVE, crypto ACTIVE, $100,000 fake cash.
-- [ ] d. Claude makes folders, git, uv project + tools, first save. .gitignore already done.  <-- NEXT (waiting for Jake's OK)
+- [x] d. Folders, git, uv project + tools, first save (commit a84a494 amended). 8 tests pass, ruff + mypy clean.
+
+# Phase 1 recording
+- Started with: nohup caffeinate -i -m -s uv run python -m trading_bot.data.run 24 (from project folder)
+- caffeinate keeps the Mac awake while the recorder runs and quits with it. Lid must stay OPEN
+  (closing it sleeps the Mac anyway). Plug in: on battery the -s part does nothing and battery was 41%.
+- Recorder process id is in logs/recorder.pid. Stop early: kill <that number>.
+- Check data: uv run python -m trading_bot.data.quality
+- Trial run 2026-12-10 showed sleep effect: laptop slept ~8 min, recording stopped, then auto-reconnected on wake.
+- Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
 
 # The 12 experiments (all equal)
 1 Buy and hold, 2 Coin flip, 3 Moving-average cross, 4 Momentum,
@@ -39,4 +48,5 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
 - Jake will never spend real money: never ask him to deposit or open a live account. (Added to CLAUDE.md rules.)
 
 # Open problems
-- None yet.
+- Free stock feed is IEX only (a small slice of all US stock trading), so SPY/QQQ data is thinner than the real market.
+- Alpaca crypto trades are sparse (0 trades seen in a 20s sample); check the 24h trade counts.
