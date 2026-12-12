@@ -196,9 +196,26 @@ def test_targets_last_one_bar_and_position_is_visible() -> None:
     prices = [100.0, 100.0, 150.0, 200.0, 200.0]
     r = sim().run(Once(), {"SPY": daily("SPY", prices)})
     assert len(r.fills) == 2  # one buy, then only the final sell: no trimming as price rises
-    assert held[1] == pytest.approx(10.0) and held[3] == pytest.approx(20.0)
+    assert held[1] == pytest.approx(10.0, rel=1e-3) and held[3] == pytest.approx(20.0, rel=1e-3)
 
 
 def test_stock_fees_charged_the_next_day_not_at_the_end() -> None:
     r = sim().run(Script({1: {"SPY": 10.0}, 3: {"SPY": 0.0}}), {"SPY": daily("SPY", [100.0] * 8)})
     assert r.equity[5] == pytest.approx(r.equity[-1])  # nothing changes once flat and paid
+
+
+def test_benchmark_puts_everything_in() -> None:
+    from trading_bot.strategy.baselines import BuyAndHold
+    r = sim(limits=Limits().benchmark()).run(BuyAndHold("SPY", 50.0),
+                                             {"SPY": daily("SPY", [100.0, 100.0, 200.0])})
+    assert r.fills[0].qty * r.fills[0].price == pytest.approx(50.0, abs=0.02)  # all the cash
+    assert r.pnl > 49  # price doubled
+
+
+def test_cannot_buy_more_than_the_cash() -> None:
+    lim = Limits().benchmark()
+    plan = {i: {"SPY": 1000.0} for i in range(1, 5)}
+    r = sim(limits=lim).run(Script(plan), {"SPY": daily("SPY", [100.0] * 6)})
+    spent = sum(f.qty * f.price for f in r.fills if f.qty > 0)
+    assert spent <= 50.0 and r.cash_capped >= 1
+    assert min(r.equity) > 49  # never borrowed

@@ -155,6 +155,7 @@ class SimResult:
     rejected: int
     partial: int
     expired: int
+    cash_capped: int                 # buys shrunk because there wasn't enough cash
     vetoes: list[str]
     halt: str | None                 # the 15% drop halt that ended the test, if any
     halt_ns: int | None
@@ -184,8 +185,18 @@ class _Order:
     fill_index: int
 
 
+_HOUR = 3_600_000_000_000
+_DAY_CACHE: dict[int, str] = {}
+
+
 def ny_day(ns: int) -> str:
-    return datetime.fromtimestamp(ns / 1e9, tz=NY).date().isoformat()
+    """New York date of a time. Cached per hour (fast for millions of 1-minute bars)."""
+    h = ns // _HOUR
+    d = _DAY_CACHE.get(h)
+    if d is None:
+        d = datetime.fromtimestamp(h * 3600, tz=NY).date().isoformat()
+        _DAY_CACHE[h] = d
+    return d
 
 
 def to_symbol_bars(df: pl.DataFrame, symbol: str, timeframe: str) -> SymbolBars:
@@ -233,7 +244,7 @@ class Simulator:
         fills: list[Fill] = []
         fee_day = StockFeeDay()
         day_fills: list[Fill] = []
-        n_orders = n_rej = n_part = n_exp = 0
+        n_orders = n_rej = n_part = n_exp = n_cash = 0
         interest = 0.0
         acc_day: str | None = None
         eq_ns: list[int] = []
@@ -303,15 +314,23 @@ class Simulator:
                     if rng.random() < cfg.reject_prob:
                         n_rej += 1
                     else:
-                        want = o.dollars / ref
+                        side = 1 if o.dollars > 0 else -1  # spend/raise exactly o.dollars
+                        want = o.dollars / costs.fill_price(s, side, ref)
                         if o.close_all or (o.dollars < 0 and -want > qty[s]):
                             want = -qty[s]
+                        if want > 0:  # broker refuses buys beyond the cash we have
+                            px = costs.fill_price(s, 1, ref)
+                            fee_rate = costs.crypto_taker if is_crypto(s) else 0.0
+                            affordable = max(0.0, cash - 0.01) / (px * (1 + fee_rate))
+                            if want > affordable:
+                                want = affordable
+                                n_cash += 1
                         cap = cfg.max_volume_fraction * float(b.cols["volume"][j])
                         part = abs(want) > cap
                         if part:
                             want = math.copysign(cap, want)
                             n_part += 1
-                        if want:
+                        if want > 1e-12 or want < 0:
                             execute(s, want, ref, int(b.start_ns[j]), part)
                 elif o is not None and o.fill_index < j:
                     del pending[s]
@@ -368,7 +387,7 @@ class Simulator:
         return SimResult(
             name=strategy.name, equity_ns=np.array(eq_ns, dtype=np.int64),
             equity=np.array(eq, dtype=np.float64), fills=fills, orders=n_orders,
-            rejected=n_rej, partial=n_part, expired=n_exp, vetoes=risk.vetoes,
+            rejected=n_rej, partial=n_part, expired=n_exp, cash_capped=n_cash, vetoes=risk.vetoes,
             halt=risk.final_halt, halt_ns=halt_ns if risk.final_halt else None,
             halt_log=risk.halt_log, interest=interest, config=cfg, costs=costs,
         )

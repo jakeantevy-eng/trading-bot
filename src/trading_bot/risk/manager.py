@@ -35,6 +35,12 @@ class Limits:
                        max_gross=self.max_gross * factor, max_order=self.max_order * factor,
                        daily_loss=self.daily_loss * factor)
 
+    def benchmark(self) -> Limits:
+        """Buy-and-hold benchmark only: 100% of the balance in one symbol, no limits at all."""
+        inf = math.inf
+        return replace(self, max_position=inf, max_gross=inf, max_order=inf, daily_loss=inf,
+                       max_drawdown_frac=inf, max_orders_per_day=10**9)
+
     def without_loss_limits(self) -> Limits:
         """For the buy-and-hold benchmark only: no daily loss or drawdown halts."""
         return replace(self, daily_loss=math.inf, max_drawdown_frac=math.inf)

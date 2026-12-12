@@ -41,6 +41,13 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
 - Pieces done (each tested + saved): 1 bar download, 2 costs + risk manager, 3 replay loop
   (no-peek guard, next-open fills, partial fills, random refusals, halts), 4 report card, 5 baselines.
 - Baseline results: reports/baselines.md. Run: uv run python -m trading_bot.backtest.run_baselines
+- 2026-12-12: focus is day trades (close same day) and swing trades (max 10 trading days) only;
+  long-hold strategies moved to the LATER list in CLAUDE.md. Buy and hold SPY = benchmark only
+  (100% in SPY, no limits). Simulator now refuses buys beyond available cash.
+- Experiment 3 MA cross done (day on 1-min, swing on daily; 9 settings each, picked on train only):
+  reports/03_ma_cross.md. Run: uv run python -m trading_bot.backtest.run_ma_cross
+  Day version: loses at both balances, fails edge test. Swing: small profit, passes edge and
+  sensitivity, but does NOT beat T-bills or the benchmark; only 20-32 trades, so weak evidence.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

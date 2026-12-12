@@ -1,7 +1,7 @@
 """Baselines every real strategy must beat. Fake money only.
 
-1  Buy and hold: buy $20 (the per-symbol limit) once, then never touch it. As a benchmark it
-   runs with no loss limits; a second copy runs with them for comparison.
+1  Buy and hold SPY: the benchmark to beat. Puts 100% of the balance in once, never touches it,
+   and runs with no risk limits (Limits.benchmark()).
 2  Coin flip: each day flip a coin: heads hold $20, tails hold nothing. Seeded, so repeatable.
 B  Cash in T-bills: never trade; cash earns the 3-month Treasury rate (set on the simulator).
 """
@@ -25,8 +25,8 @@ class BuyAndHold:
             self.done = False  # sold by a daily-loss halt: buy back in after the restart
         if self.done:
             return {}
-        if h.position(self.sym) >= self.dollars - self.min_order:
-            self.done = True  # fully bought: hold for ever, even as the price moves
+        if h.position(self.sym) > 0:
+            self.done = True  # bought: hold for ever, never top up or trim
             return {}
         return {self.sym: self.dollars}
 

@@ -3,6 +3,7 @@ write reports/baselines.md.
 
 Run: uv run python -m trading_bot.backtest.run_baselines
 Dollar risk limits grow with the balance (x200 at $10,000); percentages stay the same.
+Buy and hold SPY is the benchmark: 100% in SPY, no risk limits.
 """
 
 from __future__ import annotations
@@ -32,12 +33,17 @@ from trading_bot.strategy.baselines import BuyAndHold, Cash, CoinFlip
 ROOT = Path(__file__).resolve().parents[3]
 BALANCES = (50.0, 10_000.0)
 BASE_BALANCE = 50.0  # the risk limits in config.yaml are sized for $50
+Row = tuple[str, float, Card]
 
 
 def setup() -> tuple[Costs, Limits, SimConfig, dict[str, Any]]:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
     return (Costs.from_config(cfg["simulator"]), Limits.from_config(cfg["risk"]),
             SimConfig.from_config(cfg["simulator"]), cfg)
+
+
+def for_balance(limits: Limits, sc: SimConfig, bal: float) -> tuple[Limits, SimConfig]:
+    return limits.scaled(bal / BASE_BALANCE), replace(sc, start_cash=bal)
 
 
 def with_sensitivity(make: Callable[[], BarStrategy], bars: dict[str, SymbolBars],
@@ -53,38 +59,45 @@ def with_sensitivity(make: Callable[[], BarStrategy], bars: dict[str, SymbolBars
     return main, sens
 
 
+def baselines(bal: float, costs: Costs, base_limits: Limits, base_sc: SimConfig, tick: float,
+              bars: dict[str, SymbolBars]) -> tuple[list[Row], list[str], SimResult]:
+    lim, sc = for_balance(base_limits, base_sc, bal)
+    tb = Simulator(costs, lim, sc, cash_rates=load_rates()).run(Cash("SPY"), bars)
+    rows: list[Row] = []
+    cards: list[str] = []
+
+    def one(label: str, make: Callable[[], BarStrategy], limits: Limits, note: str = "") -> None:
+        m, s = with_sensitivity(make, bars, costs, limits, sc)
+        m.name = f"{label} — ${bal:,.0f}"
+        c = card(m, tick, 1, s, tb)
+        rows.append((label, bal, c))
+        cards.append(render(c, note))
+
+    one("1 Buy and hold SPY (benchmark: 100% in, no limits)",
+        partial(BuyAndHold, "SPY", bal), lim.benchmark())
+    size = lim.max_position
+    flips = [Simulator(costs, lim, replace(sc, seed=k)).run(CoinFlip("SPY", size, k), bars).pnl
+             for k in range(100)]
+    one("2 Coin flip SPY (seed 0)", partial(CoinFlip, "SPY", size, 0), lim,
+        f"Luck check: the same coin flip with 100 different seeds made "
+        f"${min(flips):+,.2f} to ${max(flips):+,.2f} (middle ${float(np.median(flips)):+,.2f}).")
+    tb.name = f"B Cash in T-bills — ${bal:,.0f}"
+    c = card(tb, tick, 1, None, None)
+    rows.append(("B Cash in T-bills", bal, c))
+    cards.append(render(c, "Never trades. Its Sharpe is meaningless: cash never goes down."))
+    return rows, cards, tb
+
+
 def main() -> None:
     costs, base_limits, base_sc, cfg = setup()
     tick = cfg["simulator"]["tick"]
     bars = {"SPY": to_symbol_bars(load_bars("1Day", "SPY"), "SPY", "1Day")}
-    rows: list[tuple[str, float, Card]] = []
+    rows: list[Row] = []
     cards: list[str] = []
     for bal in BALANCES:
-        lim = base_limits.scaled(bal / BASE_BALANCE)
-        sc = replace(base_sc, start_cash=bal)
-        size = lim.max_position
-        tb = Simulator(costs, lim, sc, cash_rates=load_rates()).run(Cash("SPY"), bars)
-
-        def one(label: str, make: Callable[[], BarStrategy], limits: Limits, note: str = "",
-                lim: Limits = lim, sc: SimConfig = sc, tb: SimResult = tb) -> None:
-            m, s = with_sensitivity(make, bars, costs, limits, sc)
-            m.name = f"{label} — ${sc.start_cash:,.0f}"
-            c = card(m, tick, 1, s, tb)
-            rows.append((label, sc.start_cash, c))
-            cards.append(render(c, note))
-
-        one("1 Buy and hold SPY (benchmark, no loss limits)",
-            partial(BuyAndHold, "SPY", size), lim.without_loss_limits())
-        one("1 Buy and hold SPY (with limits)", partial(BuyAndHold, "SPY", size), lim)
-        flips = [Simulator(costs, lim, replace(sc, seed=k)).run(CoinFlip("SPY", size, k), bars).pnl
-                 for k in range(100)]
-        one("2 Coin flip SPY (seed 0)", partial(CoinFlip, "SPY", size, 0), lim,
-            f"Luck check: the same coin flip with 100 different seeds made "
-            f"${min(flips):+,.2f} to ${max(flips):+,.2f} (middle ${float(np.median(flips)):+,.2f}).")
-        tb.name = f"B Cash in T-bills — ${bal:,.0f}"
-        c = card(tb, tick, 1, None, None)
-        rows.append(("B Cash in T-bills", bal, c))
-        cards.append(render(c, "Never trades. Its Sharpe is meaningless: cash never goes down."))
+        r, c, _ = baselines(bal, costs, base_limits, base_sc, tick, bars)
+        rows += r
+        cards += c
     text = ("# Baselines: SPY daily bars 2016-2026, fake money, risk limits scaled to balance\n\n"
             + table(rows) + "\n" + "\n".join(cards))
     (ROOT / "reports").mkdir(exist_ok=True)
