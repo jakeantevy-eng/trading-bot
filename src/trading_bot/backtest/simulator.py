@@ -110,7 +110,7 @@ class StockFeeDay:
 #   (fill_delay_bars=2 means the bar after that: the "2x latency" test).
 # - Stock daily bars open 9:30 AM and finish 4 PM New York time.
 # - At most max_volume_fraction of a bar's volume fills (partial fill); some orders are
-#   refused at random (reject_prob). The strategy's target stays, so it simply tries again.
+#   refused at random (reject_prob). Strategies send targets every bar, so they try again.
 # - Risk check uses the worst price inside each bar (low for a long position). On a halt
 #   everything is sold at that worst price and the strategy is never called again.
 # - At the end everything is sold at the last close, paying normal costs.
@@ -227,7 +227,6 @@ class Simulator:
         syms = list(bars)
         qty = dict.fromkeys(syms, 0.0)
         last = dict.fromkeys(syms, math.nan)
-        targets: dict[str, float] = {}
         pending: dict[str, _Order] = {}
         cash = cfg.start_cash
         fills: list[Fill] = []
@@ -280,6 +279,9 @@ class Simulator:
                 batch.append(events[i])
                 i += 1
             day = ny_day(now)
+            if fee_day.day is not None and day != fee_day.day:  # charge yesterday's stock fees
+                charge_stock_fees(fee_day.close_day())
+                fee_day.day = None
             # cash interest (Baseline B only): per calendar day, yesterday's known rate
             if self.rates is not None:
                 if acc_day is not None and day > acc_day and cash > 0:
@@ -339,9 +341,9 @@ class Simulator:
             eq.append(equity)
             if risk.halted:
                 continue
-            new = strategy.on_bar(hist)
-            targets.update(new)
             values = {s: qty[s] * last[s] for s in syms if qty[s]}
+            hist._pos = dict(values)
+            targets = strategy.on_bar(hist)
             for s, tgt in targets.items():
                 if s in pending or math.isnan(last[s]):
                     continue

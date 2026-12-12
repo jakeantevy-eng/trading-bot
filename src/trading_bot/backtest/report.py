@@ -218,8 +218,9 @@ def render(c: Card, note: str = "") -> str:
         beat = c.full.pnl > c.tbill_pnl
         lines.append(f"- **vs Baseline B (T-bills) same period** ${c.tbill_pnl:+.2f} -> "
                      f"{'beats it' if beat else 'does NOT beat it'}")
-    lines.append(f"- **Edge test (profit per trade >= 2x cost)** "
-                 f"{'PASS' if c.edge_ok else 'FAIL'}")
+    edge = ("n/a (no trades)" if c.trades == 0 and c.orders == 0
+            else "PASS" if c.edge_ok else "FAIL")
+    lines.append(f"- **Edge test (profit per trade >= 2x cost)** {edge}")
     if note:
         lines += ["", note]
     return "\n".join(lines) + "\n"

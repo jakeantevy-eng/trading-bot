@@ -1,4 +1,4 @@
-State: project progress tracker (not a rules file). Last updated 2026-12-12.
+State: project progress tracker (not a rules file). Last updated 2026-12-12 (Phase 2 started).
 
 # Where we are
 - Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
@@ -7,8 +7,8 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12.
 
 # The plan (5 steps)
 1. Setup: laptop check, Alpaca paper account + keys, folders, git (save history).  DONE
-2. Recorder: collect live BTC, ETH, SPY, QQQ data for 24h+, check it is clean.  <-- NOW
-3. Simulator: build the fake-market tester and prove it can't cheat (tests).
+2. Recorder: collect live BTC, ETH, SPY, QQQ data for 24h+, check it is clean.  RUNNING until Mon 5 PM
+3. Simulator: build the fake-market tester and prove it can't cheat (tests).  <-- NOW
 4. Run all 14 strategies in the simulator, same rules, same report card. HFT ones twice.
 5. Practice trading on Alpaca paper for 14+ days; compare to simulator.
 
@@ -34,6 +34,21 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12.
 - Run #2 stopped Sat 2026-12-12 12:49 when the Mac restarted itself (cause not found in logs). ~19.7h of crypto recorded.
 - Run #3 restarted by Claude Sat 12:53, 52.1h, auto-stops Mon 2026-12-14 17:00 New York. Charger was NOT plugged in (battery 100%, discharging).
 - Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
+
+# Phase 2 simulator (started 2026-12-12)
+- Saved history (data/bars, data/rates): daily + 1-min bars, SPY/QQQ 2016-> (full-market feed,
+  dividend-adjusted), BTC/ETH 2021->; 3-month T-bill rate from FRED. Refresh: uv run python -m trading_bot.data.bars
+- Pieces done (each tested + saved): 1 bar download, 2 costs + risk manager, 3 replay loop
+  (no-peek guard, next-open fills, partial fills, random refusals, halts), 4 report card, 5 baselines.
+- Baseline results: reports/baselines.md. Run: uv run python -m trading_bot.backtest.run_baselines
+- Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
+  FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
+  not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds
+  each day's total UP to the cent (docs.alpaca.markets regulatory-fees). Crypto 0.25% taker.
+- Spreads: half of median recorded spread (SPY 0.85, QQQ 0.70, BTC 1.40, ETH 1.39 basis points).
+- Guesses to revisit after paper trading: 1% random order refusals; max 1% of a bar's volume.
+- Open question for Jake: halts last for ever in the simulator ("until I restart by hand"),
+  so long tests freeze at the first bad day (buy and hold froze 2020-03-09).
 
 # The 14 experiments (all equal, same fake-money limits and report card)
 1 Buy and hold, 2 Coin flip, 3 Moving-average cross, 4 Momentum,

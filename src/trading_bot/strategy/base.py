@@ -36,6 +36,7 @@ class History:
     def __init__(self, bars: dict[str, SymbolBars]) -> None:
         self._bars = bars
         self._seen = dict.fromkeys(bars, 0)
+        self._pos: dict[str, float] = {}
         self.now_ns = 0
 
     # -- used by the simulator --
@@ -52,6 +53,10 @@ class History:
     def day(self) -> str:
         """Today's date in New York (stock days and the crypto loss-limit day both use it)."""
         return datetime.fromtimestamp(self.now_ns / 1e9, tz=NY).date().isoformat()
+
+    def position(self, symbol: str) -> float:
+        """What we hold right now, in dollars at the latest finished close (account state)."""
+        return self._pos.get(symbol, 0.0)
 
     def count(self, symbol: str) -> int:
         return self._seen[symbol]
@@ -86,5 +91,6 @@ class BarStrategy(Protocol):
     symbols: tuple[str, ...]
 
     def on_bar(self, h: History) -> dict[str, float]:
-        """Return target position in dollars per symbol. Leave a symbol out to keep its target."""
+        """Return target position in dollars per symbol for this bar. Leave a symbol out to
+        leave its position alone. Targets are not remembered: return them every bar."""
         ...

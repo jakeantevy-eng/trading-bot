@@ -132,7 +132,7 @@ def test_daily_loss_halt_flattens_and_stops() -> None:
     # $20 position, then a day whose low is 20% down: -$4 > $2.50 limit
     opens = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
     lows = [100.0, 100.0, 100.0, 100.0, 80.0, 100.0]
-    s = Script({1: {"SPY": 20.0}})
+    s = Script({1: {"SPY": 20.0}, 2: {"SPY": 20.0}})
     r = sim().run(s, {"SPY": daily("SPY", opens, lows=lows)})
     assert r.halt is not None and "daily loss" in r.halt
     assert r.fills[-1].ref_price == 80.0  # sold at the worst price of the day
@@ -153,3 +153,24 @@ def test_same_seed_same_result() -> None:
     a = sim(cfg).run(Script(plan), bars)
     b = sim(cfg).run(Script(plan), bars)
     assert a.pnl == b.pnl and a.rejected == b.rejected
+
+
+def test_targets_last_one_bar_and_position_is_visible() -> None:
+    held: list[float] = []
+
+    class Once:
+        name, symbols = "once", ("SPY",)
+
+        def on_bar(self, h: History) -> dict[str, float]:
+            held.append(h.position("SPY"))
+            return {"SPY": 10.0} if h.count("SPY") == 1 else {}
+
+    prices = [100.0, 100.0, 150.0, 200.0, 200.0]
+    r = sim().run(Once(), {"SPY": daily("SPY", prices)})
+    assert len(r.fills) == 2  # one buy, then only the final sell: no trimming as price rises
+    assert held[1] == pytest.approx(10.0) and held[3] == pytest.approx(20.0)
+
+
+def test_stock_fees_charged_the_next_day_not_at_the_end() -> None:
+    r = sim().run(Script({1: {"SPY": 10.0}, 3: {"SPY": 0.0}}), {"SPY": daily("SPY", [100.0] * 8)})
+    assert r.equity[5] == pytest.approx(r.equity[-1])  # nothing changes once flat and paid
