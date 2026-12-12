@@ -47,6 +47,8 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12.
   A "perfect world" (instant fills, no fees), B "real world" (measured delay, line-waiting,
   bad/partial fills, rejections, fees). Only B counts.
 
+- Phase 3B added 2026-12-12: 45 new strategies (numbered 15-59) plus Baseline B (cash in T-bills). See CLAUDE.md.
+
 # Facts checked (2026-12-10, Alpaca docs)
 - Crypto fees, lowest tier: 0.15% maker / 0.25% taker. Stocks: $0 commission.
 - Paper accounts can trade crypto in every US state.

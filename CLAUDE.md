@@ -81,7 +81,8 @@ yourself.
   Tell me how to keep the laptop awake and what happens if it sleeps.
 - Phase 2: Build the backtester. Prove it with tests: a zero-signal strategy has PnL = -fees;
   a look-ahead strategy must be caught by a test that fails on future data access.
-- Phase 3: Implement all 14 strategies as equal main experiments:
+- Phase 3: Phase 3 has two parts. 3A is the original 14. 3B (added 2026-12-12) is every other strategy a home trader can test with fake money. All are equal main experiments with the same rules and the same report card. Finish 3A first, then work through 3B group by group.
+  Phase 3A: Implement all 14 strategies as equal main experiments:
   1 buy and hold, 2 coin flip, 3 moving-average cross, 4 momentum, 5 opening-range breakout
   (uses the real 9:30 AM New York stock open), 6 channel breakout, 7 RSI, 8 VWAP,
   9 Bollinger bands, 10 SPY/QQQ pairs, 11 HFT order-book imbalance scalper (crypto),
@@ -89,18 +90,96 @@ yourself.
   rotation across BTC, ETH, SPY and QQQ (up-only, rebalanced weekly). All 14 use the same
   fake-money risk limits and report card. Run 11 and 12 twice: once with perfect fills, and once
   with realistic home-internet delay, waiting in line behind other orders, bad fills and fees.
-  For each, report: Sharpe (annualized, after
+  For each strategy in 3A and 3B, report: Sharpe (annualized, after
   costs), max drawdown, turnover, win rate, average profit per trade in ticks vs average
   cost per trade, results from walk-forward (train/test split by time, never shuffled),
   and sensitivity to ±50% slippage and +2× latency. Kill any strategy whose average
   edge per trade is under 2× cost or that fails the sensitivity test from paper trading
   (it still gets its full report card). Explain the
   results to me in plain English.
-- Phase 4: Paper trade the survivors on the Alpaca paper account for at least 14 days.
+  Done when: every strategy in 3A and 3B has been run the same way and I've picked which go to
+  Phase 4; 3A can move to Phase 4 before 3B is done. (3B list: see "Phase 3B" section below.)
+- Phase 4: Paper trade the survivors from Phase 3 that Alpaca paper supports on the Alpaca paper account for at least 14 days.
   Compare live paper fills to what the backtest predicted for the same period.
   If the gap is over 30% of PnL, stop and diagnose before doing anything else.
 
+## Phase 3B: Expansion strategies (all equal main experiments)
+
+Jake decided (2026-12-12) to add every strategy he can do from home with fake money, and to skip the ones that need huge capital, a licence, exchange membership or microsecond speed. Also skipped because they can only be done with real money: DeFi liquidity pools, staking/lending, prop firm challenges, odd-lot tender offers, bank conversion IPOs, stablecoin depeg trades, airdrop farming.
+
+Extra baseline: Baseline B. Cash in T-bills (earn the 3-month Treasury rate, no trading). Every strategy must also beat this.
+
+Build the groups in this order. Each group needs a new kind of data, so finish one before the next. Check current docs and prices for every data source before using it, and prefer free ones.
+
+Group 1: Stocks and ETFs, using Alpaca price data we already have (daily bars unless noted)
+15. Swing trading (multi-day): buy pullbacks inside an uptrend, hold days to weeks.
+16. Gap trading (intraday): fade or follow stocks that open far from yesterday's close.
+17. Calendar effects (multi-day): e.g. hold SPY only around the turn of each month.
+18. Short selling (multi-day): short the weakest stocks in a downtrend (paper shorting only).
+19. Dividend capture (multi-day): buy before the ex-dividend date, sell after. Expected to fail; show why.
+20. Social-media / volume-spike momentum (intraday): trade sudden unusual volume, strict exits.
+21. Volatility ETF trades (multi-day): trade VIX-linked ETFs; tiny size, hard stops, report worst day.
+22. Interest-rate trades (multi-day): trade bond ETFs like TLT and IEF on a view about rates.
+23. Machine-learning prediction (both): only with strict walk-forward testing on unseen data.
+
+Group 2: Public filings and event calendars (free SEC EDGAR data; check its access rules, it requires a User-Agent with a contact, so ask Jake what to put there)
+24. Value investing (multi-day): buy cheap vs earnings/book value, rebalance quarterly.
+25. Factor investing (multi-day): rank on value, momentum, quality and low volatility.
+26. Copying big investors (multi-day): follow 13F filings; remember they are up to 45 days old.
+27. Insider buying in small caps (multi-day): follow Form 4 open-market purchases.
+28. Earnings drift in small caps (multi-day): buy big positive earnings surprises, hold weeks.
+29. News and earnings trading by hand (intraday): trade the follow-through after the first minutes.
+30. Index addition trades (multi-day).
+31. Index deletion bounce (multi-day).
+32. January small-cap rebound (multi-day): December tax-loss losers held into January.
+33. Spinoffs (multi-day): buy new spinoffs after the first weeks of forced selling.
+34. Small-deal merger arbitrage (multi-day): buy targets below the deal price; report deals that broke.
+35. Closed-end fund discounts (multi-day): buy unusually wide discounts to NAV.
+36. SPAC trust floor (multi-day): buy near trust value; only if enough SPACs exist in the data.
+37. Tiny companies big funds can't buy (multi-day): microcaps. Warn that paper fills here are far too kind; model wide spreads and low volume in the simulator.
+
+Group 3: Options (Alpaca paper supports options; check current options data history and multi-leg support before building. Model the bid/ask spread; options spreads are wide.)
+38. Covered calls (multi-day).
+39. Cash-secured puts and the wheel (multi-day).
+40. Buying calls or puts (multi-day).
+41. Option spreads (multi-day).
+42. Selling volatility: iron condors and strangles (multi-day). Report the single worst loss.
+43. Earnings volatility crush (multi-day, short holding).
+44. Same-day (0DTE) options (intraday). Strict loss cap.
+45. Volatility arbitrage and gamma scalping (multi-day, hedged with shares).
+
+Group 4: Crypto (Alpaca crypto paper for trading; Coinbase and Kraken free public order-book feeds for data)
+46. Crypto trend following (multi-day).
+47. Grid trading bot (24/7).
+48. Market making in quiet coins: the market maker from 3A, on thinly traded pairs, using the same realistic-fill rules (latency, queue, adverse selection, real fees). Simulator first.
+49. Funding-rate harvest: simulator only, using public funding-rate history. Many perpetual futures venues restrict US users, so never open an account for this.
+50. Slow cross-exchange arbitrage: watch-only scanner across Coinbase and Kraken, counting withdrawal fees and transfer times. Places no orders.
+51. Triangular arbitrage scanner: watch-only. Logs every time a three-pair loop on one exchange (e.g. USD to BTC to ETH to USD) would have made money after real fees for a small account. Expect almost none; that is the lesson.
+
+Group 5: Futures and currencies (Alpaca has neither: simulator only, using free daily data. If Jake wants live practice later, a broker's free demo account is allowed; never a funded one.)
+52. Futures trend following (multi-day): index, gold, oil, bonds.
+53. Micro futures day trading (intraday): Micro E-mini S&P rules on intraday data if available.
+54. Seasonal and calendar spreads (multi-day).
+55. Currency carry trade (multi-day): include interest differentials and crash risk.
+56. FX day and swing trading (both).
+
+Group 6: Prediction markets (Kalshi's demo environment with fake money and its public market data; check current API docs. Never fund a real account.)
+57. Prediction market trading: bet when our estimate differs from the market price.
+58. Thin prediction markets: same, focused on small niche markets.
+
+Group 7: MEV practice lab (no money at all)
+59. MEV searching on a fork: use Foundry's Anvil to run a private copy of Ethereum on the laptop with fake ETH, replay past blocks, and test a DEX-arbitrage or liquidation bot. Needs a free RPC endpoint key, stored in .env. Never connect a real wallet or send real transactions. Never build sandwich attacks or anything that harms other users.
+
+Phase 4 note for 3B: only stocks, ETFs, options and crypto can paper trade live on Alpaca. Groups 5 and 6 stay in the simulator or a fake-money demo account. Watch-only scanners (50, 51) and the MEV lab (59) never place real-market orders.
+
+### Off-limits, always
+
+Spoofing, layering, pump and dumps, wash trading, insider trading, front-running, marking the close, exploiting broker bugs, and sandwich attacks. Never build these, even on paper.
+
 ## RULES FOR YOU
+- Strategies marked "multi-day" may hold positions overnight (stock orders are still only placed
+  9:30 AM to 4 PM New York time) and obey the same risk limits as everything else.
+- Crypto strategies' daily loss limit resets at midnight New York time.
 - Be brutally honest. If the results are noise, say "no edge found". Never present an
   in-sample or overfit result as promising. Report the number of parameter combinations
   tried, and discount results for it (e.g. deflated Sharpe).
