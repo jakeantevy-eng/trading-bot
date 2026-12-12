@@ -1,4 +1,4 @@
-State: project progress tracker (not a rules file). Last updated 2026-12-10.
+State: project progress tracker (not a rules file). Last updated 2026-12-12.
 
 # Where we are
 - Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
@@ -31,6 +31,8 @@ State: project progress tracker (not a rules file). Last updated 2026-12-10.
   though Jake says the lid was open. Only 59% of time covered. Data kept in data/.
 - Run #2 fix: DONE Fri 2026-12-11 via Mac password box: `sudo pmset -a disablesleep 1` (blocks all sleep, even lid-closed);
   undo after with `sudo pmset -a disablesleep 0`.
+- Run #2 stopped Sat 2026-12-12 12:49 when the Mac restarted itself (cause not found in logs). ~19.7h of crypto recorded.
+- Run #3 restarted by Claude Sat 12:53, 52.1h, auto-stops Mon 2026-12-14 17:00 New York. Charger was NOT plugged in (battery 100%, discharging).
 - Next: when it finishes, run the quality report, show Jake, then Phase 2 (simulator).
 
 # The 14 experiments (all equal, same fake-money limits and report card)
