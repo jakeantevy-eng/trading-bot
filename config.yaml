@@ -20,3 +20,36 @@ recorder:
 latency:
   every_seconds: 60
   window: 60    # how many recent samples the p50/p95/p99 use
+
+# Fake-market tester (simulator). Costs checked 2026-12-12; see PROGRESS.md for sources.
+simulator:
+  start_cash: 50.0
+  fill_delay_bars: 1          # decide on a finished bar, fill at the NEXT bar's open (x2 in the latency test)
+  slippage_ticks: 1           # bad fill beyond the spread: the bigger of these two
+  slippage_bps: 1.0
+  tick: 0.01
+  reject_prob: 0.01           # GUESS: 1 in 100 orders refused at random; adjust after paper trading
+  max_volume_fraction: 0.01   # partial fills: never fill more than 1% of a bar's volume
+  half_spread_bps:            # half of the median spread we recorded (Dec 11-12, 2026)
+    SPY: 0.85
+    QQQ: 0.70
+    BTC/USD: 1.40
+    ETH/USD: 1.39
+  crypto_fee: {maker: 0.0015, taker: 0.0025}
+  stock_fees:                 # sells only except CAT; Alpaca rounds each day's total UP to the cent
+    sec_per_million: 20.60
+    taf_per_share: 0.000195
+    taf_cap: 9.79
+    cat_per_share: 0.000000333
+
+risk:
+  max_position: 20.0
+  max_gross: 30.0
+  max_order: 10.0
+  min_order: 1.0              # Alpaca minimum is about $1 for fractional stock and for BTC/ETH
+  max_orders_per_second: 1
+  max_orders_per_day: 200
+  daily_loss: 2.50
+  max_drawdown_frac: 0.15
+  stale_ms: 500
+  fat_finger_frac: 0.005
