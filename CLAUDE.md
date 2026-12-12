@@ -87,7 +87,8 @@ yourself.
   (uses the real 9:30 AM New York stock open), 6 channel breakout, 7 RSI, 8 VWAP,
   9 Bollinger bands, 10 SPY/QQQ pairs, 11 HFT order-book imbalance scalper (crypto),
   12 HFT market maker (crypto), 13 (moved to Later), 14 momentum
-  rotation across BTC, ETH, SPY and QQQ (up-only, rebalanced weekly). All 14 use the same
+  rotation across BTC, ETH, SPY and QQQ (up-only, rebalanced weekly; swing: any one
+  holding is sold after at most 10 trading days). All 14 use the same
   fake-money risk limits and report card. Run 11 and 12 twice: once with perfect fills, and once
   with realistic home-internet delay, waiting in line behind other orders, bad fills and fees.
   For each strategy in 3A and 3B, report: Sharpe (annualized, after
