@@ -83,10 +83,10 @@ yourself.
   a look-ahead strategy must be caught by a test that fails on future data access.
 - Phase 3: Phase 3 has two parts. 3A is the original 14. 3B (added 2026-12-12) is every other strategy a home trader can test with fake money. All are equal main experiments with the same rules and the same report card. Finish 3A first, then work through 3B group by group.
   Phase 3A: Implement all 14 strategies as equal main experiments:
-  1 buy and hold, 2 coin flip, 3 moving-average cross, 4 momentum, 5 opening-range breakout
+  1 buy and hold SPY (benchmark only), 2 coin flip, 3 moving-average cross, 4 momentum, 5 opening-range breakout
   (uses the real 9:30 AM New York stock open), 6 channel breakout, 7 RSI, 8 VWAP,
   9 Bollinger bands, 10 SPY/QQQ pairs, 11 HFT order-book imbalance scalper (crypto),
-  12 HFT market maker (crypto), 13 trend following with volatility sizing, 14 momentum
+  12 HFT market maker (crypto), 13 (moved to Later), 14 momentum
   rotation across BTC, ETH, SPY and QQQ (up-only, rebalanced weekly). All 14 use the same
   fake-money risk limits and report card. Run 11 and 12 twice: once with perfect fills, and once
   with realistic home-internet delay, waiting in line behind other orders, bad fills and fees.
@@ -112,56 +112,56 @@ Extra baseline: Baseline B. Cash in T-bills (earn the 3-month Treasury rate, no 
 Build the groups in this order. Each group needs a new kind of data, so finish one before the next. Check current docs and prices for every data source before using it, and prefer free ones.
 
 Group 1: Stocks and ETFs, using Alpaca price data we already have (daily bars unless noted)
-15. Swing trading (multi-day): buy pullbacks inside an uptrend, hold days to weeks.
-16. Gap trading (intraday): fade or follow stocks that open far from yesterday's close.
-17. Calendar effects (multi-day): e.g. hold SPY only around the turn of each month.
-18. Short selling (multi-day): short the weakest stocks in a downtrend (paper shorting only).
-19. Dividend capture (multi-day): buy before the ex-dividend date, sell after. Expected to fail; show why.
-20. Social-media / volume-spike momentum (intraday): trade sudden unusual volume, strict exits.
-21. Volatility ETF trades (multi-day): trade VIX-linked ETFs; tiny size, hard stops, report worst day.
-22. Interest-rate trades (multi-day): trade bond ETFs like TLT and IEF on a view about rates.
-23. Machine-learning prediction (both): only with strict walk-forward testing on unseen data.
+15. Swing trading (swing): buy pullbacks inside an uptrend, hold up to 10 trading days.
+16. Gap trading (day): fade or follow stocks that open far from yesterday's close.
+17. Calendar effects (swing): e.g. hold SPY only around the turn of each month.
+18. Short selling (swing): short the weakest stocks in a downtrend (paper shorting only).
+19. Dividend capture (swing): buy before the ex-dividend date, sell after. Expected to fail; show why.
+20. Social-media / volume-spike momentum (day): trade sudden unusual volume, strict exits.
+21. Volatility ETF trades (swing): trade VIX-linked ETFs; tiny size, hard stops, report worst day.
+22. Interest-rate trades (swing): trade bond ETFs like TLT and IEF on a view about rates.
+23. Machine-learning prediction (day and swing): only with strict walk-forward testing on unseen data.
 
 Group 2: Public filings and event calendars (free SEC EDGAR data; check its access rules, it requires a User-Agent with a contact, so ask Jake what to put there)
-24. Value investing (multi-day): buy cheap vs earnings/book value, rebalance quarterly.
-25. Factor investing (multi-day): rank on value, momentum, quality and low volatility.
-26. Copying big investors (multi-day): follow 13F filings; remember they are up to 45 days old.
-27. Insider buying in small caps (multi-day): follow Form 4 open-market purchases.
-28. Earnings drift in small caps (multi-day): buy big positive earnings surprises, hold weeks.
-29. News and earnings trading by hand (intraday): trade the follow-through after the first minutes.
-30. Index addition trades (multi-day).
-31. Index deletion bounce (multi-day).
-32. January small-cap rebound (multi-day): December tax-loss losers held into January.
-33. Spinoffs (multi-day): buy new spinoffs after the first weeks of forced selling.
-34. Small-deal merger arbitrage (multi-day): buy targets below the deal price; report deals that broke.
-35. Closed-end fund discounts (multi-day): buy unusually wide discounts to NAV.
-36. SPAC trust floor (multi-day): buy near trust value; only if enough SPACs exist in the data.
-37. Tiny companies big funds can't buy (multi-day): microcaps. Warn that paper fills here are far too kind; model wide spreads and low volume in the simulator.
+24. (moved to Later)
+25. (moved to Later)
+26. (moved to Later)
+27. Insider buying in small caps (swing): follow Form 4 open-market purchases.
+28. Earnings drift in small caps (swing): buy big positive earnings surprises, hold up to 10 trading days.
+29. News and earnings trading by hand (day): trade the follow-through after the first minutes.
+30. Index addition trades (swing).
+31. Index deletion bounce (swing).
+32. January small-cap rebound (swing): December tax-loss losers held into January.
+33. (moved to Later)
+34. (moved to Later)
+35. (moved to Later)
+36. (moved to Later)
+37. Tiny companies big funds can't buy (swing): microcaps. Warn that paper fills here are far too kind; model wide spreads and low volume in the simulator.
 
 Group 3: Options (Alpaca paper supports options; check current options data history and multi-leg support before building. Model the bid/ask spread; options spreads are wide.)
-38. Covered calls (multi-day).
-39. Cash-secured puts and the wheel (multi-day).
-40. Buying calls or puts (multi-day).
-41. Option spreads (multi-day).
-42. Selling volatility: iron condors and strangles (multi-day). Report the single worst loss.
-43. Earnings volatility crush (multi-day, short holding).
-44. Same-day (0DTE) options (intraday). Strict loss cap.
-45. Volatility arbitrage and gamma scalping (multi-day, hedged with shares).
+38. Covered calls (swing).
+39. Cash-secured puts and the wheel (swing).
+40. Buying calls or puts (swing).
+41. Option spreads (swing).
+42. Selling volatility: iron condors and strangles (swing). Report the single worst loss.
+43. Earnings volatility crush (swing, short holding).
+44. Same-day (0DTE) options (day). Strict loss cap.
+45. Volatility arbitrage and gamma scalping (swing, hedged with shares).
 
 Group 4: Crypto (Alpaca crypto paper for trading; Coinbase and Kraken free public order-book feeds for data)
-46. Crypto trend following (multi-day).
-47. Grid trading bot (24/7).
+46. (moved to Later)
+47. Grid trading bot (swing, trades 24/7).
 48. Market making in quiet coins: the market maker from 3A, on thinly traded pairs, using the same realistic-fill rules (latency, queue, adverse selection, real fees). Simulator first.
 49. Funding-rate harvest: simulator only, using public funding-rate history. Many perpetual futures venues restrict US users, so never open an account for this.
 50. Slow cross-exchange arbitrage: watch-only scanner across Coinbase and Kraken, counting withdrawal fees and transfer times. Places no orders.
 51. Triangular arbitrage scanner: watch-only. Logs every time a three-pair loop on one exchange (e.g. USD to BTC to ETH to USD) would have made money after real fees for a small account. Expect almost none; that is the lesson.
 
 Group 5: Futures and currencies (Alpaca has neither: simulator only, using free daily data. If Jake wants live practice later, a broker's free demo account is allowed; never a funded one.)
-52. Futures trend following (multi-day): index, gold, oil, bonds.
-53. Micro futures day trading (intraday): Micro E-mini S&P rules on intraday data if available.
-54. Seasonal and calendar spreads (multi-day).
-55. Currency carry trade (multi-day): include interest differentials and crash risk.
-56. FX day and swing trading (both).
+52. (moved to Later)
+53. Micro futures day trading (day): Micro E-mini S&P rules on intraday data if available.
+54. Seasonal and calendar spreads (swing).
+55. (moved to Later)
+56. FX day and swing trading (day and swing).
 
 Group 6: Prediction markets (Kalshi's demo environment with fake money and its public market data; check current API docs. Never fund a real account.)
 57. Prediction market trading: bet when our estimate differs from the market price.
@@ -177,8 +177,11 @@ Phase 4 note for 3B: only stocks, ETFs, options and crypto can paper trade live 
 Spoofing, layering, pump and dumps, wash trading, insider trading, front-running, marking the close, exploiting broker bugs, and sandwich attacks. Never build these, even on paper.
 
 ## RULES FOR YOU
-- Strategies marked "multi-day" may hold positions overnight (stock orders are still only placed
+- Every strategy is either "day" (closes the same day) or "swing" (holds at most 10 trading
+  days). Swing strategies may hold positions overnight (stock orders are still only placed
   9:30 AM to 4 PM New York time) and obey the same risk limits as everything else.
+- Buy and hold SPY stays only as a benchmark to beat: 100% of the balance in SPY, no risk limits.
+- Strategies that need holds longer than 10 trading days wait in the "Later" list at the bottom.
 - Crypto strategies' daily loss limit resets at midnight New York time.
 - Be brutally honest. If the results are noise, say "no edge found". Never present an
   in-sample or overfit result as promising. Report the number of parameter combinations
@@ -195,3 +198,17 @@ Spoofing, layering, pump and dumps, wash trading, insider trading, front-running
   and the exact next step. Update it at the end of every phase and whenever we stop.
 - At the start of every session, read PROGRESS.md and tell me where we are in two sentences.
   If it doesn't exist yet, start with Phase 0.
+
+## LATER (holds longer than 10 trading days; not being built now)
+Jake decided (2026-12-12) to focus on day and swing trades only. These wait here:
+- 13. Trend following with volatility sizing (from 3A)
+- 24. Value investing (long hold): buy cheap vs earnings/book value, rebalance quarterly.
+- 25. Factor investing (long hold): rank on value, momentum, quality and low volatility.
+- 26. Copying big investors (long hold): follow 13F filings; remember they are up to 45 days old.
+- 33. Spinoffs (long hold): buy new spinoffs after the first weeks of forced selling.
+- 34. Small-deal merger arbitrage (long hold): buy targets below the deal price; report deals that broke.
+- 35. Closed-end fund discounts (long hold): buy unusually wide discounts to NAV.
+- 36. SPAC trust floor (long hold): buy near trust value; only if enough SPACs exist in the data.
+- 46. Crypto trend following (long hold).
+- 52. Futures trend following (long hold): index, gold, oil, bonds.
+- 55. Currency carry trade (long hold): include interest differentials and crash risk.
