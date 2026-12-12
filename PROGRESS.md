@@ -48,6 +48,13 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   reports/03_ma_cross.md. Run: uv run python -m trading_bot.backtest.run_ma_cross
   Day version: loses at both balances, fails edge test. Swing: small profit, passes edge and
   sensitivity, but does NOT beat T-bills or the benchmark; only 20-32 trades, so weak evidence.
+- Item 14 (weekly rotation) capped at 10 trading days, stays in main list (Jake, 2026-12-12).
+- Experiment 4 momentum done: reports/04_momentum.md, trade list reports/04_momentum_swing_trades.md.
+  Run: uv run python -m trading_bot.backtest.run_momentum. Shared day/swing exit rules now in
+  strategy/day_swing.py; standard experiment runner in backtest/experiment.py.
+  Day: loses, fails edge test. Swing (20 days, >1%): +$7 / +$2,316, passes edge + sensitivity,
+  does NOT beat T-bills or benchmark; test-period Sharpe only -0.09 / 0.20; 97-98 trades.
+- Next: experiment 5 opening-range breakout (day only by nature; needs the 9:30 open).
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

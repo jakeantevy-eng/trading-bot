@@ -28,7 +28,7 @@
 - **vs Baseline B (T-bills) same period** $+14.63 -> does NOT beat it
 - **Edge test (profit per trade >= 2x cost)** FAIL
 
-Train Sharpe of all 9 settings tried: 5/30: -2.26, 5/60: -2.29, 5/120: -1.93, 10/30: -2.23, 10/60: -2.42, 10/120: -1.93, 20/30: -2.28, 20/60: -2.28, 20/120: -1.83. Picked the best on train only.
+Train Sharpe of all 9 settings tried: 3 MA cross day (5/30 min): -2.26, 3 MA cross day (5/60 min): -2.29, 3 MA cross day (5/120 min): -1.93, 3 MA cross day (10/30 min): -2.23, 3 MA cross day (10/60 min): -2.42, 3 MA cross day (10/120 min): -1.93, 3 MA cross day (20/30 min): -2.28, 3 MA cross day (20/60 min): -2.28, 3 MA cross day (20/120 min): -1.83. Picked the best on train only.
 
 ## 3 MA cross swing (10/50 days) — $50
 
@@ -45,7 +45,7 @@ Train Sharpe of all 9 settings tried: 5/30: -2.26, 5/60: -2.29, 5/120: -1.93, 10
 - **vs Baseline B (T-bills) same period** $+14.63 -> does NOT beat it
 - **Edge test (profit per trade >= 2x cost)** PASS
 
-Train Sharpe of all 9 settings tried: 5/30: 0.04, 5/50: -0.01, 5/100: 0.55, 10/30: 0.44, 10/50: 0.57, 10/100: 0.19, 20/30: 0.29, 20/50: 0.17, 20/100: -0.07. Picked the best on train only.
+Train Sharpe of all 9 settings tried: 3 MA cross swing (5/30 days): 0.04, 3 MA cross swing (5/50 days): -0.01, 3 MA cross swing (5/100 days): 0.55, 3 MA cross swing (10/30 days): 0.44, 3 MA cross swing (10/50 days): 0.57, 3 MA cross swing (10/100 days): 0.19, 3 MA cross swing (20/30 days): 0.29, 3 MA cross swing (20/50 days): 0.17, 3 MA cross swing (20/100 days): -0.07. Picked the best on train only.
 
 ## 3 MA cross day (20/120 min) — $10,000
 
@@ -62,7 +62,7 @@ Train Sharpe of all 9 settings tried: 5/30: 0.04, 5/50: -0.01, 5/100: 0.55, 10/3
 - **vs Baseline B (T-bills) same period** $+2925.55 -> does NOT beat it
 - **Edge test (profit per trade >= 2x cost)** FAIL
 
-Train Sharpe of all 9 settings tried: 5/30: -2.23, 5/60: -2.23, 5/120: -1.88, 10/30: -2.22, 10/60: -2.22, 10/120: -1.88, 20/30: -2.29, 20/60: -2.15, 20/120: -1.39. Picked the best on train only.
+Train Sharpe of all 9 settings tried: 3 MA cross day (5/30 min): -2.23, 3 MA cross day (5/60 min): -2.23, 3 MA cross day (5/120 min): -1.88, 3 MA cross day (10/30 min): -2.22, 3 MA cross day (10/60 min): -2.22, 3 MA cross day (10/120 min): -1.88, 3 MA cross day (20/30 min): -2.29, 3 MA cross day (20/60 min): -2.15, 3 MA cross day (20/120 min): -1.39. Picked the best on train only.
 
 ## 3 MA cross swing (5/100 days) — $10,000
 
@@ -79,4 +79,4 @@ Train Sharpe of all 9 settings tried: 5/30: -2.23, 5/60: -2.23, 5/120: -1.88, 10
 - **vs Baseline B (T-bills) same period** $+2925.55 -> does NOT beat it
 - **Edge test (profit per trade >= 2x cost)** PASS
 
-Train Sharpe of all 9 settings tried: 5/30: 0.23, 5/50: 0.17, 5/100: 0.77, 10/30: 0.60, 10/50: 0.68, 10/100: 0.25, 20/30: 0.45, 20/50: 0.29, 20/100: 0.03. Picked the best on train only.
+Train Sharpe of all 9 settings tried: 3 MA cross swing (5/30 days): 0.23, 3 MA cross swing (5/50 days): 0.17, 3 MA cross swing (5/100 days): 0.77, 3 MA cross swing (10/30 days): 0.60, 3 MA cross swing (10/50 days): 0.68, 3 MA cross swing (10/100 days): 0.25, 3 MA cross swing (20/30 days): 0.45, 3 MA cross swing (20/50 days): 0.29, 3 MA cross swing (20/100 days): 0.03. Picked the best on train only.
