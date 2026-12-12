@@ -47,7 +47,7 @@ def test_day_version_never_holds_overnight() -> None:
         if pos > 0 and ny_minute(f.ns) < 9 * 60 + 35:
             pytest.fail("still holding at the next morning's open")
         pos += f.qty
-    assert any(f.qty < 0 and 15 * 60 + 55 <= ny_minute(f.ns) < 16 * 60 for f in r.fills)
+    assert any(f.qty < 0 and 15 * 60 + 50 <= ny_minute(f.ns) < 15 * 60 + 55 for f in r.fills)
 
 
 def test_bad_settings_refused() -> None:

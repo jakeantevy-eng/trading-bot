@@ -1,7 +1,8 @@
 """Shared rules for long-only day and swing strategies (fake money).
 
 A strategy only says when it wants in (`enter`) and when it wants out (`exit`). This base adds:
-- day: no new trades after 3:50 PM New York, everything sold from 3:55 PM (never overnight);
+- day: no new trades after 3:45 PM New York, everything sold from 3:50 PM, so all is flat
+  by 3:55 PM (never overnight);
 - swing: sold after at most 10 trading days; after such a forced sale it won't buy again
   until its entry signal has switched off at least once;
 - once fully in, it doesn't trim or top up as the price drifts.
@@ -15,8 +16,8 @@ from typing import Literal
 from trading_bot.strategy.base import NY, History
 
 Mode = Literal["day", "swing"]
-LAST_ENTRY_MIN = 15 * 60 + 50
-FLATTEN_MIN = 15 * 60 + 55
+LAST_ENTRY_MIN = 15 * 60 + 45  # no new trades from 3:45 PM
+FLATTEN_MIN = 15 * 60 + 50     # start selling at 3:50 PM: flat by 3:55 PM with time to retry
 _HOUR = 3_600_000_000_000
 _OFFSET: dict[int, int] = {}
 

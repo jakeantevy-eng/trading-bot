@@ -53,3 +53,14 @@ risk:
   max_drawdown_frac: 0.15
   stale_ms: 500
   fat_finger_frac: 0.005
+
+# Live paper trading (Alpaca PAPER account, fake money). Day trades only: flat by 3:55 PM.
+# The account-wide risk limits above apply to all strategies together; each strategy gets an
+# equal share of the $20 per-symbol limit. Settings = the ones picked in the simulator at $50.
+paper:
+  symbol: SPY
+  start_equity: 50.0
+  strategies:
+    - {label: ma_cross_day, kind: ma_cross, fast: 20, slow: 120}
+    - {label: momentum_day, kind: momentum, lookback: 60, threshold: 0.005}
+    - {label: orb_day, kind: orb, minutes: 30, stop: mid}

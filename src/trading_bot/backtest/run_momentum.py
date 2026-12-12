@@ -16,7 +16,7 @@ from trading_bot.strategy.momentum import Momentum
 GRID: dict[Mode, list[experiment.Params]] = {
     # (lookback, rise needed to buy)
     "day": list(itertools.product((15, 30, 60), (0.001, 0.0025, 0.005))),    # minutes
-    "swing": list(itertools.product((5, 10, 20), (0.01, 0.02, 0.04))),       # trading days
+    # swing version moved to LATER (strictly day trading from 2026-12-12)
 }
 
 

@@ -1,5 +1,6 @@
 """Runs one experiment the standard way, next to the baselines (fake money):
-- day version on SPY 1-minute bars (9:30-4 only), swing version on SPY daily bars;
+- day trades on SPY 1-minute bars (9:30-4 only; swing versions on daily bars are kept
+  for the LATER list but not run now);
 - at $50 and $10,000;
 - every setting in the grid is tried, the best is picked on the first 70% of the years
   (train) only, and the last 30% (test) shows how that pick does on unseen data;
@@ -45,7 +46,7 @@ def run(title: str, out_name: str, make: Maker, grid: Mapping[Mode, Sequence[Par
         brows, _, tb = baselines(bal, costs, base_limits, base_sc, tick, daily)
         rows += brows
         lim, sc = for_balance(base_limits, base_sc, bal)
-        for mode in ("day", "swing"):
+        for mode in grid:
             bars = data[mode]
             tried: list[tuple[float, Params]] = []
             for p in grid[mode]:

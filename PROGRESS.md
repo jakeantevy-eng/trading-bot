@@ -54,7 +54,20 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   strategy/day_swing.py; standard experiment runner in backtest/experiment.py.
   Day: loses, fails edge test. Swing (20 days, >1%): +$7 / +$2,316, passes edge + sensitivity,
   does NOT beat T-bills or benchmark; test-period Sharpe only -0.09 / 0.20; 97-98 trades.
-- Next: experiment 5 opening-range breakout (day only by nature; needs the 9:30 open).
+- 2026-12-12 (later): STRICTLY DAY TRADING. Swing/multi-day moved to LATER in CLAUDE.md.
+  Day strategies now stop new trades 3:45 PM, sell from 3:50 PM (flat by 3:55). Re-run results
+  (all FAIL edge test, all lose at $50 and $10,000): 3 MA cross day, 4 momentum day,
+  5 ORB day (reports/05_orb.md).
+- Paper runner built: src/trading_bot/execution/paper_runner.py (+ broker.py, ops/killswitch.py).
+  Runs ma_cross_day, momentum_day, orb_day together on Alpaca PAPER, $6.67 each, account-wide
+  $50-sized limits, labels in logs/paper.jsonl, orders in data/paper.sqlite, peak equity in
+  data/paper_state.json. Prices by web request every 5 s (free plan = 1 live stream, used by
+  recorder). Dry run on 2026-12-11 OK: 8 orders, flat by 3:55. 78 tests pass.
+- NOT yet tested against real Alpaca: maintenance Sat 2026-12-12 2 PM-8 PM ET blocked it
+  (recorder also lost data from 2:11 PM until Alpaca returns). Run --check Monday first.
+- Paper trading these 3 goes against CLAUDE.md Phase 4 (only survivors); Jake asked for it.
+- Next: Monday 2026-12-14: Jake starts the runner (steps in chat); after the close, compare
+  paper fills with the simulator for the same day.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

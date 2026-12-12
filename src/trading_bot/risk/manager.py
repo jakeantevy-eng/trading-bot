@@ -85,18 +85,26 @@ class RiskManager:
         closing_all = target == 0.0 and abs(delta) >= abs(current) - 1e-12
         if abs(delta) < lim.min_order and not (closing_all and abs(current) > 1e-9):
             return 0.0
+        return delta if self.count_order(symbol, now_ns, day) else 0.0
+
+    def count_order(self, symbol: str, now_ns: int, day: str) -> bool:
+        """Order-rate limits (max per second, max per day). True = allowed, and counted."""
+        lim = self.limits
+        if self.halted:
+            return False
+        self._roll_day(day)
         if self._orders_today >= lim.max_orders_per_day:
             self._veto(f"{symbol}: daily order limit {lim.max_orders_per_day} reached")
-            return 0.0
+            return False
         sec = now_ns // 1_000_000_000
         if sec != self._sec:
             self._sec, self._orders_this_sec = sec, 0
         if self._orders_this_sec >= lim.max_orders_per_second:
             self._veto(f"{symbol}: more than {lim.max_orders_per_second} order/second")
-            return 0.0
+            return False
         self._orders_today += 1
         self._orders_this_sec += 1
-        return delta
+        return True
 
     def on_equity(self, equity: float, day: str) -> str | None:
         """Call with every new equity value. Returns the halt reason the moment a halt starts.

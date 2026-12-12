@@ -15,7 +15,7 @@ from trading_bot.strategy.ma_cross import MACross
 
 GRID: dict[Mode, list[experiment.Params]] = {
     "day": list(itertools.product((5, 10, 20), (30, 60, 120))),     # minutes
-    "swing": list(itertools.product((5, 10, 20), (30, 50, 100))),   # trading days
+    # swing version moved to LATER (strictly day trading from 2026-12-12)
 }
 
 

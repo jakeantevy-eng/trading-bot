@@ -1,0 +1,450 @@
+"""Live paper-trading runner: several DAY strategies at once on the Alpaca PAPER account
+(fake money), with the same strategy code and the same risk limits as the simulator.
+
+Start (Monday, before 9:30 AM New York):   uv run python -m trading_bot.execution.paper_runner
+Read-only check (no orders):               uv run python -m trading_bot.execution.paper_runner --check
+Dry run on a saved day (pretend broker):   uv run python -m trading_bot.execution.paper_runner --dry-run 2026-12-11
+Emergency stop:                            uv run python -m trading_bot.ops.killswitch
+
+What it does every second:
+- KILL file present -> cancel all orders, sell everything, stop (within 2 seconds).
+- picks up newly finished 1-minute bars (9:30-4 only) and shows them to each strategy;
+- turns each strategy's target into orders, through the risk manager (account-wide limits:
+  $20 per symbol, $30 total, $10 per order, 1 order/second, 200/day, $2.50 daily loss,
+  15% drop from peak, no orders on quotes older than 500 ms);
+- every strategy has its own label in the logs and its own share of the $20 per-symbol limit;
+- 3:45 PM no new trades; 3:50 PM strategies sell; 3:53 PM runner sells anything left;
+  3:55 PM if anything is still held, it closes the whole account and raises an alert;
+  then it cancels all orders and stops.
+Daily-loss or 15%-drop halt -> sell everything and stop until restarted by hand.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import yaml
+
+from trading_bot.data.recorder import Log
+from trading_bot.execution.broker import AlpacaPaperBroker, Bar, Broker, FakeBroker, OrderState
+from trading_bot.risk.manager import Limits, RiskManager
+from trading_bot.strategy.base import NY, BarStrategy, History, SymbolBars
+from trading_bot.strategy.day_swing import ny_minute
+from trading_bot.strategy.ma_cross import MACross
+from trading_bot.strategy.momentum import Momentum
+from trading_bot.strategy.orb import OpeningRangeBreakout
+
+ROOT = Path(__file__).resolve().parents[3]
+MIN_NS = 60_000_000_000
+OPEN_MIN, CLOSE_MIN = 9 * 60 + 30, 16 * 60
+FORCE_SELL_MIN = 15 * 60 + 53   # runner sells whatever a strategy still holds
+MUST_BE_FLAT_MIN = 15 * 60 + 55  # anything left: close the whole account, alert
+BAR_DELAY_NS = 3_000_000_000     # wait 3 s after a minute ends before asking for its bar
+POLL_NS = 5_000_000_000
+RECONCILE_NS = 10_000_000_000
+
+
+def ny_day(ns: int) -> str:
+    return datetime.fromtimestamp(ns / 1e9, tz=NY).date().isoformat()
+
+
+def regular(b: Bar) -> bool:
+    return OPEN_MIN <= ny_minute(b.start_ns) < CLOSE_MIN
+
+
+@dataclass
+class Book:
+    """One strategy's own share of the account, built from its own fills."""
+
+    label: str
+    strategy: BarStrategy
+    qty: float = 0.0
+    cash: float = 0.0  # money in (+) / out (-) from this strategy's fills
+    order: OrderState | None = None
+    applied: float = 0.0  # filled qty of `order` already counted
+    applied_cash: float = 0.0
+    target: float | None = None  # this bar's target in dollars (None = leave alone)
+
+    def value(self, price: float) -> float:
+        return self.qty * price
+
+    def pnl(self, price: float) -> float:
+        return self.cash + self.qty * price
+
+
+class Ledger:
+    """SQLite record of every order and fill (data/paper.sqlite)."""
+
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS orders (client_id TEXT PRIMARY KEY, "
+                        "order_id TEXT, strategy TEXT, ts_ns INTEGER, symbol TEXT, side INTEGER, "
+                        "notional REAL, qty REAL, status TEXT, filled_qty REAL, avg_price REAL)")
+        self.db.commit()
+
+    def save(self, o: OrderState, strategy: str, ts_ns: int, notional: float | None,
+             qty: float | None) -> None:
+        self.db.execute("INSERT OR REPLACE INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (o.client_id, o.order_id, strategy, ts_ns, o.symbol, o.side, notional,
+                         qty, o.status, o.filled_qty, o.avg_price))
+        self.db.commit()
+
+    def update(self, o: OrderState) -> None:
+        self.db.execute("UPDATE orders SET status=?, filled_qty=?, avg_price=? WHERE client_id=?",
+                        (o.status, o.filled_qty, o.avg_price, o.client_id))
+        self.db.commit()
+
+
+@dataclass
+class State:
+    """Survives restarts (data/paper_state.json): the equity peak for the 15% drop rule."""
+
+    path: Path
+    start_equity: float
+    peak: float = 0.0
+    closed_pnl: float = 0.0  # profit of all finished days
+
+    @classmethod
+    def load(cls, path: Path, start_equity: float) -> State:
+        if path.exists():
+            d = json.loads(path.read_text())
+            return cls(path, start_equity, d["peak"], d["closed_pnl"])
+        return cls(path, start_equity, start_equity, 0.0)
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({"_": "state: paper runner, do not edit by hand",
+                                         "peak": self.peak, "closed_pnl": self.closed_pnl}))
+
+
+@dataclass
+class Runner:
+    books: list[Book]
+    broker: Broker
+    limits: Limits
+    log: Log
+    state: State
+    ledger: Ledger
+    symbol: str = "SPY"
+    kill_path: Path = ROOT / "KILL"
+    risk: RiskManager = field(init=False)
+    bars: list[Bar] = field(default_factory=list)
+    last_poll_ns: int = 0
+    last_reconcile_ns: int = 0
+    last_status_min: int = -1
+    price: float = float("nan")
+    stopped: str | None = None
+
+    def __post_init__(self) -> None:
+        self.risk = RiskManager(self.limits)  # live: a halt lasts until restarted by hand
+
+    # ---------- start ----------
+    def preflight(self, now_ns: int) -> None:
+        if self.kill_path.exists():
+            raise SystemExit(f"KILL file exists ({self.kill_path}). Delete it by hand to restart.")
+        self.log.event("start", account=self.broker.check_paper(),
+                       strategies=[b.label for b in self.books])
+        self.broker.cancel_all()
+        held = self.broker.positions()
+        if held:
+            raise SystemExit(f"The paper account already holds {held}. A day-trading bot must "
+                             "start flat: run the kill switch first, then start again.")
+        equity = self.state.start_equity + self.state.closed_pnl
+        if equity <= self.state.peak * (1 - self.limits.max_drawdown_frac):
+            raise SystemExit(f"Stopped for good: equity ${equity:.2f} is 15%+ below the peak "
+                             f"${self.state.peak:.2f}. Only Jake can decide what happens next.")
+        self.risk.on_equity(equity, ny_day(now_ns))
+        self.warmup(now_ns)
+
+    def warmup(self, now_ns: int) -> None:
+        """Show the strategies the last few days of bars, exactly as in the simulator."""
+        got = self.broker.bars(self.symbol, now_ns - 5 * 24 * 3600 * 10**9, now_ns)
+        warm = [b for b in got if regular(b) and b.start_ns + MIN_NS <= now_ns]
+        for i in range(len(warm)):
+            self.bars = warm[: i + 1]
+            for bk in self.books:
+                bk.strategy.on_bar(self._history(self.bars[-1].start_ns + MIN_NS, bk))
+        self.bars = warm
+        if warm:
+            self.price = warm[-1].close
+        self.log.event("warmup", bars=len(warm))
+
+    # ---------- every second ----------
+    def tick(self, now_ns: int) -> bool:
+        """One pass. Returns False once the runner has stopped."""
+        if self.stopped:
+            return False
+        if self.kill_path.exists():
+            self.stop(now_ns, "KILL file found", alert=True)
+            return False
+        m = ny_minute(now_ns)
+        day = ny_day(now_ns)
+        try:
+            self._poll_orders(now_ns)
+            if now_ns - self.last_poll_ns >= POLL_NS:
+                self._poll_bars(now_ns)
+            equity = self._equity()
+            if self.risk.on_equity(equity, day):
+                self.stop(now_ns, f"risk halt: {self.risk.halted}", alert=True)
+                return False
+            if m >= FORCE_SELL_MIN:
+                for bk in self.books:
+                    if bk.qty > 1e-12:
+                        bk.target = 0.0
+            if m >= MUST_BE_FLAT_MIN:
+                if self.broker.positions():
+                    self.log.alert("not_flat_at_355", positions=self.broker.positions())
+                self.stop(now_ns, "end of day: flat by 3:55 PM")
+                return False
+            if OPEN_MIN <= m < CLOSE_MIN:
+                self._place_orders(now_ns, day)
+            if now_ns - self.last_reconcile_ns >= RECONCILE_NS:
+                self._reconcile(now_ns)
+            if m != self.last_status_min and OPEN_MIN <= m < CLOSE_MIN:
+                self.last_status_min = m
+                self.log.event("status", equity=round(equity, 4), price=self.price,
+                               books={b.label: {"qty": b.qty, "pnl": round(b.pnl(self.price), 4)}
+                                      for b in self.books})
+        except Exception as e:  # noqa: BLE001 - network trouble: log it, retry next second
+            self.log.alert("tick_error", error=repr(e))
+        return True
+
+    def _history(self, now_ns: int, bk: Book) -> History:
+        sb = SymbolBars(
+            start_ns=np.array([b.start_ns for b in self.bars], dtype=np.int64),
+            end_ns=np.array([b.start_ns + MIN_NS for b in self.bars], dtype=np.int64),
+            cols={f: np.array([getattr(b, f) for b in self.bars], dtype=np.float64)
+                  for f in ("open", "high", "low", "close", "volume")})
+        h = History({self.symbol: sb})
+        h._reveal(self.symbol, len(self.bars), now_ns)
+        h._pos = {self.symbol: bk.value(self.bars[-1].close)} if bk.qty else {}
+        return h
+
+    def _poll_bars(self, now_ns: int) -> None:
+        self.last_poll_ns = now_ns
+        since = self.bars[-1].start_ns + 1 if self.bars else now_ns - 24 * 3600 * 10**9
+        new = [b for b in self.broker.bars(self.symbol, since, now_ns)
+               if regular(b) and b.start_ns + MIN_NS + BAR_DELAY_NS <= now_ns
+               and (not self.bars or b.start_ns > self.bars[-1].start_ns)]
+        for b in sorted(new, key=lambda x: x.start_ns):
+            self.bars.append(b)
+            self.price = b.close
+            seen_at = b.start_ns + MIN_NS
+            for bk in self.books:
+                tgt = bk.strategy.on_bar(self._history(seen_at, bk))
+                bk.target = tgt.get(self.symbol)
+                self.log.event("decision", strategy=bk.label, bar_start_ns=b.start_ns,
+                               bar=[b.open, b.high, b.low, b.close, b.volume],
+                               held=bk.qty, target=bk.target)
+
+    def _poll_orders(self, now_ns: int) -> None:
+        for bk in self.books:
+            if bk.order is None:
+                continue
+            o = self.broker.order(bk.order)
+            new_qty = o.filled_qty - bk.applied
+            new_cash = o.filled_qty * o.avg_price - bk.applied_cash
+            if new_qty > 1e-12:
+                bk.qty += o.side * new_qty
+                bk.cash -= o.side * new_cash
+                bk.applied, bk.applied_cash = o.filled_qty, o.filled_qty * o.avg_price
+                if abs(bk.qty) < 1e-9:
+                    bk.qty = 0.0
+                self.log.event("fill", strategy=bk.label, qty=o.side * new_qty,
+                               price=o.avg_price, held=bk.qty, status=o.status)
+            if o.done:
+                self.ledger.update(o)
+                if o.status != "filled":
+                    self.log.alert("order_" + o.status, strategy=bk.label, client_id=o.client_id)
+                bk.order = None
+            else:
+                bk.order = o
+
+    def _equity(self) -> float:
+        today = sum(b.pnl(self.price) for b in self.books) if self.price == self.price else 0.0
+        eq = self.state.start_equity + self.state.closed_pnl + today
+        if eq > self.state.peak:
+            self.state.peak = eq
+            self.state.save()
+        return eq
+
+    def _place_orders(self, now_ns: int, day: str) -> None:
+        for bk in self.books:
+            if bk.target is None or bk.order is not None:
+                continue
+            want, cur = bk.target, bk.value(self.price)
+            total = sum(b.value(self.price) for b in self.books)
+            if want <= 0 and bk.qty <= 1e-12:
+                bk.target = None
+                continue
+            q = self.broker.quote(self.symbol)
+            if self.risk.stale(q.ts_ns, now_ns):
+                self.log.event("veto", strategy=bk.label, reason="stale quote",
+                               age_ms=(now_ns - q.ts_ns) / 1e6)
+                continue
+            if want <= 0:  # sell everything this strategy holds (allowed even under $1)
+                if not self.risk.count_order(self.symbol, now_ns, day):
+                    continue
+                self._send(bk, -1, now_ns, qty=bk.qty)
+                continue
+            delta = self.risk.size_order(self.symbol, total - cur + want, total,
+                                         {self.symbol: total}, now_ns, day)
+            if delta > 0:
+                self._send(bk, +1, now_ns, notional=delta)
+            elif delta < 0:
+                self._send(bk, -1, now_ns, qty=min(bk.qty, -delta / q.mid))
+            else:
+                bk.target = None  # nothing allowed or needed this bar
+
+    def _send(self, bk: Book, side: int, now_ns: int, *, notional: float | None = None,
+              qty: float | None = None) -> None:
+        cid = f"{bk.label}-{now_ns}"
+        o = self.broker.submit(cid, self.symbol, side, notional=notional, qty=qty)
+        self.ledger.save(o, bk.label, now_ns, notional, qty)
+        self.log.event("order", strategy=bk.label, side="buy" if side > 0 else "sell",
+                       notional=notional, qty=qty, status=o.status, client_id=cid)
+        bk.order, bk.applied, bk.applied_cash = o, 0.0, 0.0
+        bk.target = None
+        self._poll_orders(now_ns)
+
+    def _reconcile(self, now_ns: int) -> None:
+        self.last_reconcile_ns = now_ns
+        if any(b.order for b in self.books):
+            return
+        ours = sum(b.qty for b in self.books)
+        theirs = self.broker.positions().get(self.symbol, 0.0)
+        if abs(ours - theirs) > 1e-6:
+            self.log.alert("reconcile_mismatch", ours=ours, broker=theirs)
+
+    # ---------- stop ----------
+    def stop(self, now_ns: int, why: str, alert: bool = False) -> None:
+        """Cancel all orders and sell everything (never hold overnight), then stop."""
+        if self.stopped:
+            return
+        self.stopped = why
+        for attempt in range(3):
+            try:
+                self.broker.cancel_all()
+                self.broker.close_all()
+                break
+            except Exception as e:  # noqa: BLE001 - keep trying to get flat
+                self.log.alert("stop_error", attempt=attempt, error=repr(e))
+                time.sleep(0.2)
+        pnl = sum(b.pnl(self.price) for b in self.books) if self.price == self.price else 0.0
+        self.state.closed_pnl += pnl
+        self.state.save()
+        fields: dict[str, Any] = {"why": why, "day_pnl": round(pnl, 4),
+                                  "books": {b.label: round(b.pnl(self.price), 4)
+                                            for b in self.books}}
+        (self.log.alert if alert else self.log.event)("stopped", **fields)
+
+
+# ---------------------------------------------------------------------------
+def make_books(cfg: dict[str, Any], limits: Limits) -> list[Book]:
+    """The strategies to run, each with an equal share of the per-symbol limit."""
+    specs = cfg["paper"]["strategies"]
+    share = round(limits.max_position / len(specs), 2)
+    books = []
+    for s in specs:
+        kind, sym = s["kind"], cfg["paper"]["symbol"]
+        strat: BarStrategy
+        if kind == "ma_cross":
+            strat = MACross(sym, s["fast"], s["slow"], share, "day")
+        elif kind == "momentum":
+            strat = Momentum(sym, s["lookback"], s["threshold"], share, "day")
+        elif kind == "orb":
+            strat = OpeningRangeBreakout(sym, s["minutes"], s["stop"], share)
+        else:
+            raise ValueError(f"unknown strategy kind {kind}")
+        books.append(Book(s["label"], strat))
+    return books
+
+
+def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper",
+          kill_path: Path = ROOT / "KILL") -> Runner:
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+    limits = Limits.from_config(cfg["risk"])
+    return Runner(make_books(cfg, limits), broker, limits, Log(logs_dir, log_name),
+                  State.load(data_dir / "paper_state.json", cfg["paper"]["start_equity"]),
+                  Ledger(data_dir / "paper.sqlite"), cfg["paper"]["symbol"], kill_path)
+
+
+def dry_run(day: str, out_dir: Path) -> Runner:
+    """Replay a saved day through the runner with the pretend broker, 1 fake second a tick."""
+    from trading_bot.backtest.run_baselines import setup
+    from trading_bot.data.bars import load_bars
+
+    costs, _, _, cfg = setup()
+    sym = cfg["paper"]["symbol"]
+    d = date.fromisoformat(day)
+    df = load_bars("1Min", sym)
+    bars = [Bar(int(r[0].timestamp() * 1e9), r[1], r[2], r[3], r[4], r[5])
+            for r in df.select("ts", "open", "high", "low", "close", "volume").iter_rows()
+            if (d - timedelta(days=7)) <= r[0].astimezone(NY).date() <= d]
+    fb = FakeBroker({sym: bars}, costs)
+    r = build(fb, out_dir, out_dir, "paper_dryrun", kill_path=out_dir / "KILL")
+    start = int(datetime(d.year, d.month, d.day, 9, 25, tzinfo=NY).timestamp() * 1e9)
+    fb.now_ns = start
+    r.preflight(start)
+    t = start
+    while r.tick(t):
+        t += 1_000_000_000
+        fb.now_ns = t
+    return r
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Paper-trading runner (fake money, day trades only)")
+    ap.add_argument("--dry-run", metavar="YYYY-MM-DD",
+                    help="replay a saved day with a pretend broker; no orders are sent")
+    ap.add_argument("--check", action="store_true",
+                    help="read-only check of the paper account and price data; places no orders")
+    a = ap.parse_args()
+    if a.check:
+        b = AlpacaPaperBroker(ROOT)
+        now = time.time_ns()
+        print("Account:", b.check_paper())
+        print("Positions:", b.positions() or "none (good: the bot must start flat)")
+        bars = b.bars("SPY", now - 5 * 24 * 3600 * 10**9, now)
+        print(f"SPY 1-minute bars, last 5 days: {len(bars)}")
+        q = b.quote("SPY")
+        print(f"SPY quote: bid {q.bid} ask {q.ask}, {(time.time_ns() - q.ts_ns) / 1e6:,.0f} ms old "
+              "(must be under 500 ms during market hours to trade)")
+        print("KILL file:", "PRESENT - delete it to allow a start" if (ROOT / "KILL").exists()
+              else "none (good)")
+        return
+    if a.dry_run:
+        out = ROOT / "logs" / "dryrun"
+        for f in ("paper_dryrun.jsonl", "paper.sqlite", "paper_state.json"):
+            (out / f).unlink(missing_ok=True)
+        r = dry_run(a.dry_run, out)
+        print(f"Dry run {a.dry_run}: stopped ({r.stopped}). Log: {out / 'paper_dryrun.jsonl'}")
+        return
+    broker = AlpacaPaperBroker(ROOT)
+    r = build(broker, ROOT / "logs", ROOT / "data")
+    now = time.time_ns()
+    if ny_minute(now) >= MUST_BE_FLAT_MIN or datetime.now(NY).weekday() >= 5:
+        sys.exit("The stock market is closed now. Start this on a weekday before 9:30 AM.")
+    r.preflight(now)
+    print(f"Running {[b.label for b in r.books]} on the PAPER account. Waiting for 9:30 AM. "
+          "Stop: Ctrl+C, or the kill switch.", flush=True)
+    try:
+        while r.tick(time.time_ns()):
+            time.sleep(1 - (time.time() % 1))
+    except KeyboardInterrupt:
+        r.stop(time.time_ns(), "stopped by hand (Ctrl+C)")
+    print(f"Stopped: {r.stopped}")
+
+
+if __name__ == "__main__":
+    main()
