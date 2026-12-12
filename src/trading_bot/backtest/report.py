@@ -135,6 +135,7 @@ class Card:
     vetoes: int
     halt: str | None
     halt_day: str | None
+    daily_halts: int
     n_trials: int
     deflated: float
     sens: dict[str, float]
@@ -183,9 +184,24 @@ def card(r: SimResult, tick: float, n_trials: int = 1,
         halt=r.halt,
         halt_day=str(pl.from_epoch(pl.Series([r.halt_ns]), time_unit="ns")[0].date())
         if r.halt_ns else None,
+        daily_halts=sum("daily loss" in why for _, why in r.halt_log),
         n_trials=n_trials, deflated=deflated_sharpe(rets, n_trials),
         sens={k: v.pnl for k, v in (sens or {}).items()}, tbill_pnl=tb,
     )
+
+
+def table(rows: list[tuple[str, float, Card]]) -> str:
+    """One line per (strategy, balance): the quick comparison."""
+    out = [("| Strategy | Balance | Profit | Profit % | Sharpe | Worst drop | Daily halts | "
+            "Ended early | Beats T-bills | Edge test |"),
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    for name, bal, c in rows:
+        beats = "-" if c.tbill_pnl is None else ("yes" if c.full.pnl > c.tbill_pnl else "no")
+        edge = "n/a" if c.orders == 0 else ("pass" if c.edge_ok else "fail")
+        out.append(f"| {name} | ${bal:,.0f} | ${c.full.pnl:+,.2f} | {c.full.ret:+.1%} | "
+                   f"{c.full.sharpe:.2f} | {c.full.max_dd_frac:.1%} | {c.daily_halts} | "
+                   f"{c.halt_day or 'no'} | {beats} | {edge} |")
+    return "\n".join(out) + "\n"
 
 
 def render(c: Card, note: str = "") -> str:
@@ -206,7 +222,8 @@ def render(c: Card, note: str = "") -> str:
         + (f"; T-bill interest earned ${c.interest:.2f}" if c.interest else ""),
         (f"- **Orders** {c.orders} sent, {c.rejected} refused at random, {c.partial} part-filled, "
         f"{c.vetoes} blocked by risk rules"),
-        f"- **Halted** {c.halt} on {c.halt_day}" if c.halt else "- **Halted** no",
+        f"- **Halts** {c.daily_halts} daily-loss halts (each restarted the next trading day); "
+        + (f"ended for good by {c.halt} on {c.halt_day}" if c.halt else "never ended early"),
         (f"- **Settings tried** {c.n_trials}; deflated Sharpe (chance it's real, not luck) "
         f"{c.deflated:.0%}"),
     ]

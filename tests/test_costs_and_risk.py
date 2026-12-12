@@ -107,3 +107,22 @@ def test_stale_data_and_fat_finger() -> None:
     r = rm()
     assert r.stale(0, 501 * 10**6) and not r.stale(0, 499 * 10**6)
     assert r.fat_finger(100.6, 100.0) and not r.fat_finger(100.4, 100.0)
+
+
+def test_daily_halt_lasts_until_restart_live_but_resumes_next_day_in_simulator() -> None:
+    live = rm()
+    live.on_equity(50.0, "d1")
+    live.on_equity(47.0, "d1")
+    assert live.halted and not live.maybe_resume("d2") and live.halted
+    sim_rm = RiskManager(Limits(), resume_daily_halt=True)
+    sim_rm.on_equity(50.0, "d1")
+    sim_rm.on_equity(47.0, "d1")
+    assert not sim_rm.maybe_resume("d1")  # same day: still halted
+    assert sim_rm.maybe_resume("d2") and sim_rm.halted is None
+
+
+def test_drawdown_halt_never_resumes() -> None:
+    r = RiskManager(Limits(daily_loss=1e9), resume_daily_halt=True)
+    r.on_equity(50.0, "d1")
+    r.on_equity(42.0, "d2")
+    assert not r.maybe_resume("d3") and r.final_halt

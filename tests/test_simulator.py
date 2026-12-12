@@ -128,15 +128,43 @@ def test_rejections_and_partial_fills() -> None:
     assert r.partial >= 1 and r.fills[0].qty == pytest.approx(0.05)
 
 
-def test_daily_loss_halt_flattens_and_stops() -> None:
+def test_daily_loss_halt_flattens_then_resumes_next_day() -> None:
     # $20 position, then a day whose low is 20% down: -$4 > $2.50 limit
-    opens = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
-    lows = [100.0, 100.0, 100.0, 100.0, 80.0, 100.0]
-    s = Script({1: {"SPY": 20.0}, 2: {"SPY": 20.0}})
+    opens = [100.0] * 8
+    lows = [100.0, 100.0, 100.0, 100.0, 80.0, 100.0, 100.0, 100.0]
+    s = Script({1: {"SPY": 20.0}, 2: {"SPY": 20.0}, 6: {"SPY": 10.0}})
     r = sim().run(s, {"SPY": daily("SPY", opens, lows=lows)})
-    assert r.halt is not None and "daily loss" in r.halt
-    assert r.fills[-1].ref_price == 80.0  # sold at the worst price of the day
-    assert len(s.seen) == 4  # never called after the halt
+    assert r.halt is None  # not final
+    assert len(r.halt_log) == 1 and "daily loss" in r.halt_log[0][1]
+    assert any(f.ref_price == 80.0 and f.qty < 0 for f in r.fills)  # sold at the day's worst
+    assert 5 not in s.seen and 6 in s.seen  # skipped the halt day, back the next day
+    assert any(f.qty > 0 for f in r.fills[2:])  # traded again after the restart
+
+
+def test_drawdown_halt_ends_the_test_for_good() -> None:
+    lim = Limits(daily_loss=1e9)
+    opens = [100.0] * 8
+    lows = [100.0, 100.0, 100.0, 100.0, 50.0, 100.0, 100.0, 100.0]
+    s = Script({i: {"SPY": 20.0} for i in range(1, 9)})
+    r = sim(limits=lim).run(s, {"SPY": daily("SPY", opens, lows=lows)})
+    assert r.halt is not None and "drawdown" in r.halt
+    assert max(s.seen) == 4
+
+
+def test_no_loss_limits_for_benchmark() -> None:
+    lim = Limits().without_loss_limits()
+    opens = [100.0] * 8
+    lows = [100.0, 100.0, 100.0, 100.0, 10.0, 100.0, 100.0, 100.0]
+    r = sim(limits=lim).run(Script({1: {"SPY": 20.0}, 2: {"SPY": 20.0}}),
+                            {"SPY": daily("SPY", opens, lows=lows)})
+    assert r.halt_log == [] and len(r.fills) == 3  # two buys, one sell at the end
+
+
+def test_limits_scale_with_balance() -> None:
+    big = Limits().scaled(200)
+    assert (big.max_position, big.max_gross, big.max_order, big.daily_loss) == (
+        4000, 6000, 2000, 500)
+    assert big.min_order == 1.0 and big.max_drawdown_frac == 0.15
 
 
 def test_tbill_interest_on_cash() -> None:

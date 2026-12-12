@@ -6,7 +6,8 @@ All amounts are US dollars. Fake money only.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -27,11 +28,28 @@ class Limits:
     def from_config(cls, cfg: dict[str, Any]) -> Limits:
         return cls(**cfg)
 
+    def scaled(self, factor: float) -> Limits:
+        """Same limits for a bigger pretend account: dollar limits grow, percentages and the
+        exchange's $1 minimum order stay the same. ($50 -> $10,000 is factor 200.)"""
+        return replace(self, max_position=self.max_position * factor,
+                       max_gross=self.max_gross * factor, max_order=self.max_order * factor,
+                       daily_loss=self.daily_loss * factor)
+
+    def without_loss_limits(self) -> Limits:
+        """For the buy-and-hold benchmark only: no daily loss or drawdown halts."""
+        return replace(self, daily_loss=math.inf, max_drawdown_frac=math.inf)
+
 
 @dataclass
 class RiskManager:
     limits: Limits
+    # Live: a daily-loss halt lasts until Jake restarts by hand. Simulator: Jake decided
+    # (2026-12-12) it resumes the next trading day. The drawdown halt is always final.
+    resume_daily_halt: bool = False
     halted: str | None = None
+    halt_log: list[tuple[str, str]] = field(default_factory=list)
+    _halt_kind: str | None = None
+    _halt_day: str | None = None
     vetoes: list[str] = field(default_factory=list)
     _day: str | None = None
     _day_start_equity: float = 0.0
@@ -77,19 +95,35 @@ class RiskManager:
     def on_equity(self, equity: float, day: str) -> str | None:
         """Call with every new equity value. Returns the halt reason the moment a halt starts.
         A day's loss is measured from the last equity of the previous day."""
-        if self.halted:
-            return None
         if self._eq_day is None:
             self._peak = self._day_start_equity = equity
         elif day != self._eq_day:
             self._day_start_equity = self._last_equity
         self._eq_day, self._last_equity = day, equity
         self._peak = max(self._peak, equity)
+        if self.halted:
+            return None
         if equity <= self._day_start_equity - self.limits.daily_loss:
-            self.halted = f"daily loss limit: down {self._day_start_equity - equity:.2f} today"
+            self._halt("daily", day, f"daily loss limit: down {self._day_start_equity - equity:.2f}")
         elif equity <= self._peak * (1 - self.limits.max_drawdown_frac):
-            self.halted = f"max drawdown: {equity:.2f} vs peak {self._peak:.2f}"
+            self._halt("drawdown", day, f"max drawdown: {equity:.2f} vs peak {self._peak:.2f}")
         return self.halted
+
+    def maybe_resume(self, day: str) -> bool:
+        """Simulator only: lift a daily-loss halt once a new trading day starts."""
+        if (self.resume_daily_halt and self._halt_kind == "daily" and self.halted
+                and day != self._halt_day):
+            self.halted = self._halt_kind = None
+            return True
+        return False
+
+    @property
+    def final_halt(self) -> str | None:
+        return self.halted if self._halt_kind == "drawdown" else None
+
+    def _halt(self, kind: str, day: str, reason: str) -> None:
+        self.halted, self._halt_kind, self._halt_day = reason, kind, day
+        self.halt_log.append((day, reason))
 
     def stale(self, data_ns: int, now_ns: int) -> bool:
         return (now_ns - data_ns) / 1e6 > self.limits.stale_ms

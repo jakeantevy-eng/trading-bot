@@ -156,8 +156,9 @@ class SimResult:
     partial: int
     expired: int
     vetoes: list[str]
-    halt: str | None
+    halt: str | None                 # the 15% drop halt that ended the test, if any
     halt_ns: int | None
+    halt_log: list[tuple[str, str]]  # every halt: (New York day, reason)
     interest: float
     config: SimConfig
     costs: Costs
@@ -222,7 +223,7 @@ class Simulator:
     def run(self, strategy: BarStrategy, bars: dict[str, SymbolBars]) -> SimResult:
         cfg, costs = self.cfg, self.costs
         rng = random.Random(cfg.seed)
-        risk = RiskManager(self.limits)
+        risk = RiskManager(self.limits, resume_daily_halt=True)
         hist = History(bars)
         syms = list(bars)
         qty = dict.fromkeys(syms, 0.0)
@@ -279,6 +280,7 @@ class Simulator:
                 batch.append(events[i])
                 i += 1
             day = ny_day(now)
+            risk.maybe_resume(day)  # daily-loss halt ends when the next trading day starts
             if fee_day.day is not None and day != fee_day.day:  # charge yesterday's stock fees
                 charge_stock_fees(fee_day.close_day())
                 fee_day.day = None
@@ -367,5 +369,6 @@ class Simulator:
             name=strategy.name, equity_ns=np.array(eq_ns, dtype=np.int64),
             equity=np.array(eq, dtype=np.float64), fills=fills, orders=n_orders,
             rejected=n_rej, partial=n_part, expired=n_exp, vetoes=risk.vetoes,
-            halt=risk.halted, halt_ns=halt_ns, interest=interest, config=cfg, costs=costs,
+            halt=risk.final_halt, halt_ns=halt_ns if risk.final_halt else None,
+            halt_log=risk.halt_log, interest=interest, config=cfg, costs=costs,
         )

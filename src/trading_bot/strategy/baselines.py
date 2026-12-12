@@ -1,6 +1,7 @@
 """Baselines every real strategy must beat. Fake money only.
 
-1  Buy and hold: buy $20 (the per-symbol limit) once, then never touch it.
+1  Buy and hold: buy $20 (the per-symbol limit) once, then never touch it. As a benchmark it
+   runs with no loss limits; a second copy runs with them for comparison.
 2  Coin flip: each day flip a coin: heads hold $20, tails hold nothing. Seeded, so repeatable.
 B  Cash in T-bills: never trade; cash earns the 3-month Treasury rate (set on the simulator).
 """
@@ -20,6 +21,8 @@ class BuyAndHold:
         self.done = False
 
     def on_bar(self, h: History) -> dict[str, float]:
+        if self.done and h.position(self.sym) == 0.0:
+            self.done = False  # sold by a daily-loss halt: buy back in after the restart
         if self.done:
             return {}
         if h.position(self.sym) >= self.dollars - self.min_order:

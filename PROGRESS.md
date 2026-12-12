@@ -47,8 +47,10 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   each day's total UP to the cent (docs.alpaca.markets regulatory-fees). Crypto 0.25% taker.
 - Spreads: half of median recorded spread (SPY 0.85, QQQ 0.70, BTC 1.40, ETH 1.39 basis points).
 - Guesses to revisit after paper trading: 1% random order refusals; max 1% of a bar's volume.
-- Open question for Jake: halts last for ever in the simulator ("until I restart by hand"),
-  so long tests freeze at the first bad day (buy and hold froze 2020-03-09).
+- Decided by Jake 2026-12-12 (simulator only; live bot unchanged): a daily-loss halt restarts the
+  next trading day; the 15% drop halt ends a test for good. Buy and hold SPY is a benchmark with
+  no loss limits, plus a copy with limits. Every test runs at $50 and $10,000; dollar limits
+  scale x200 at $10,000 (Claude's assumption), percentages and the $1 minimum stay the same.
 
 # The 14 experiments (all equal, same fake-money limits and report card)
 1 Buy and hold, 2 Coin flip, 3 Moving-average cross, 4 Momentum,
