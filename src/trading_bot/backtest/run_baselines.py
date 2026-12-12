@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -73,11 +74,11 @@ def main() -> None:
             cards.append(render(c, note))
 
         one("1 Buy and hold SPY (benchmark, no loss limits)",
-            lambda size=size: BuyAndHold("SPY", size), lim.without_loss_limits())
-        one("1 Buy and hold SPY (with limits)", lambda size=size: BuyAndHold("SPY", size), lim)
+            partial(BuyAndHold, "SPY", size), lim.without_loss_limits())
+        one("1 Buy and hold SPY (with limits)", partial(BuyAndHold, "SPY", size), lim)
         flips = [Simulator(costs, lim, replace(sc, seed=k)).run(CoinFlip("SPY", size, k), bars).pnl
                  for k in range(100)]
-        one("2 Coin flip SPY (seed 0)", lambda size=size: CoinFlip("SPY", size, 0), lim,
+        one("2 Coin flip SPY (seed 0)", partial(CoinFlip, "SPY", size, 0), lim,
             f"Luck check: the same coin flip with 100 different seeds made "
             f"${min(flips):+,.2f} to ${max(flips):+,.2f} (middle ${float(np.median(flips)):+,.2f}).")
         tb.name = f"B Cash in T-bills — ${bal:,.0f}"
