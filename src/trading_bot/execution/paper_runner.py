@@ -12,14 +12,14 @@ Emergency stop:                            uv run python -m trading_bot.ops.kill
 What it does every second:
 - KILL file present -> cancel all orders, sell everything, stop (within 2 seconds).
 - picks up newly finished 1-minute bars (9:30-4 only) and shows them to each strategy;
-- turns each strategy's target into orders, through the risk manager (account-wide limits:
-  $20 per symbol, $30 total, $10 per order, 1 order/second, 200/day, $2.50 daily loss,
-  15% drop from peak, no orders on quotes older than 500 ms);
+- turns each strategy's target into orders, through the risk manager (account-wide limits,
+  paper only, approved by Jake 2026-12-13: $240 per symbol and in total, $30 daily loss,
+  15% drop from the $600 account peak; plus $10 per order, 1 order/second, 200/day, no
+  orders on quotes older than 500 ms);
 - every strategy has its own label and its own pretend $50 account in the logs, with its own
   $50-sized limits ($20 position, $10 order, $2.50 daily loss, 15% drop: that strategy alone
-  sells and sits out until Jake runs --clear-halt). On top, the real account-wide limits above
-  apply to all strategies together: when the $20 of SPY is used up, other buys are refused
-  and logged as "account_full";
+  sells and sits out until Jake runs --clear-halt). On top, the account-wide limits above
+  apply to all strategies together: buys past them are refused and logged as "account_veto" with the reason;
 - 3:45 PM no new trades; 3:50 PM strategies sell; 3:53 PM runner sells anything left;
   3:55 PM if anything is still held, it closes the whole account and raises an alert;
   then it cancels all orders and stops.
@@ -175,13 +175,17 @@ class Runner:
     last_status_min: int = -1
     price: float = float("nan")
     stopped: str | None = None
+    account_limits: Limits | None = None  # None: same as `limits`
+    book_start: float = 50.0  # each strategy's own pretend balance
 
     def __post_init__(self) -> None:
-        self.risk = RiskManager(self.limits)  # live: a halt lasts until restarted by hand
+        # account-wide limits (paper.account_limits; Jake approved 2026-12-13); a halt lasts
+        # until restarted by hand. Each strategy keeps the $50-sized `limits` for itself.
+        self.risk = RiskManager(self.account_limits or self.limits)
         for b in self.books:  # each strategy's own pretend $50, carried over from earlier days
             saved = self.state.books.get(b.label, {})
             b.risk = RiskManager(self.limits)
-            b.start = self.state.start_equity
+            b.start = self.book_start
             b.closed = saved.get("closed_pnl", 0.0)
             b.peak = saved.get("peak", b.start)
             b.halted = saved.get("halted")
@@ -207,7 +211,7 @@ class Runner:
             raise SystemExit(f"The paper account already holds {held}. A day-trading bot must "
                              "start flat: run the kill switch first, then start again.")
         equity = self.state.start_equity + self.state.closed_pnl
-        if equity <= self.state.peak * (1 - self.limits.max_drawdown_frac):
+        if equity <= self.state.peak * (1 - self.risk.limits.max_drawdown_frac):
             raise SystemExit(f"Stopped for good: equity ${equity:.2f} is 15%+ below the peak "
                              f"${self.state.peak:.2f}. Only Jake can decide what happens next.")
         self.risk.on_equity(equity, ny_day(now_ns))
@@ -383,11 +387,14 @@ class Runner:
                                      count=False)
             delta = 0.0
             if own > 0:
+                n_vetoes = len(self.risk.vetoes)
                 delta = self.risk.size_order(self.symbol, total + own, total,
                                              {self.symbol: total}, now_ns, day)
                 if delta <= 0:
-                    self.log.event("account_full", strategy=bk.label, wanted=round(own, 2),
-                                   account_held=round(total, 2))
+                    why = (self.risk.vetoes[-1] if len(self.risk.vetoes) > n_vetoes
+                           else "account limit reached")
+                    self.log.event("account_veto", strategy=bk.label, wanted=round(own, 2),
+                                   account_held=round(total, 2), reason=why)
             elif own < 0 and self.risk.count_order(self.symbol, now_ns, day):
                 delta = own
             if delta > 0:
@@ -486,13 +493,21 @@ def make_books(cfg: dict[str, Any], limits: Limits) -> list[Book]:
             for s in cfg["paper"]["strategies"]]
 
 
+def account_start(cfg: dict[str, Any]) -> float:
+    """The account's pretend balance: $50 for each strategy (12 x $50 = $600)."""
+    return float(cfg["paper"]["start_equity"]) * len(cfg["paper"]["strategies"])
+
+
 def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper",
           kill_path: Path = ROOT / "KILL") -> Runner:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
     limits = Limits.from_config(cfg["risk"])
     return Runner(make_books(cfg, limits), broker, limits, Log(logs_dir, log_name),
-                  State.load(data_dir / "paper_state.json", cfg["paper"]["start_equity"]),
-                  Ledger(data_dir / "paper.sqlite"), cfg["paper"]["symbol"], kill_path)
+                  State.load(data_dir / "paper_state.json", account_start(cfg)),
+                  Ledger(data_dir / "paper.sqlite"), cfg["paper"]["symbol"], kill_path,
+                  account_limits=Limits.from_config({**cfg["risk"],
+                                                     **cfg["paper"]["account_limits"]}),
+                  book_start=float(cfg["paper"]["start_equity"]))
 
 
 def dry_run(day: str, out_dir: Path) -> Runner:
@@ -605,7 +620,7 @@ def auto() -> None:
         return
     broker = AlpacaPaperBroker(ROOT)
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-    state = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+    state = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
     if why := full_day(broker, datetime.now(NY).date().isoformat()):
         print(f"{stamp} Not trading today: {why}.", flush=True)
         return
@@ -633,7 +648,7 @@ def main() -> None:
     a = ap.parse_args()
     if a.clear_halt:
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-        st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+        st = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
         print(f"Cleared account halt: {st.halted}")
         st.halted = None
         for label, saved in st.books.items():
@@ -666,7 +681,7 @@ def main() -> None:
         print("KILL file:", "PRESENT - delete it to allow a start" if (ROOT / "KILL").exists()
               else "none (good)")
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-        st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+        st = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
         bad = problems(b, st, ROOT / "KILL")
         sitting = [k for k, v in st.books.items() if v.get("halted")]
         print("Strategies sitting out after their own halt:", ", ".join(sitting) or "none")

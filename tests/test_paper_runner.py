@@ -264,27 +264,33 @@ def all_config_books() -> list[Book]:
 
 
 def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path) -> None:
-    books = all_config_books()
-    assert len(books) == 12 and len({b.label for b in books}) == 12
+    from trading_bot.execution.paper_runner import build
+
     fb = FakeBroker({"SPY": session(2, wave) + session(3, wave)}, COSTS)
-    r = Runner(books, fb, Limits(), Log(tmp_path, "paper"), State.load(tmp_path / "s.json", 50.0),
-               Ledger(tmp_path / "p.sqlite"), kill_path=tmp_path / "KILL")
-    peak_held = 0.0
+    r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")  # the real config.yaml
+    books = r.books
+    assert len(books) == 12 and len({b.label for b in books}) == 12
+    acct = r.risk.limits  # approved by Jake 2026-12-13, paper only
+    assert (acct.max_position, acct.max_gross, acct.daily_loss) == (240.0, 240.0, 30.0)
+    assert all(b.risk.limits.max_position == 20.0 and b.start == 50.0 for b in books)
+    assert r.state.start_equity == 600.0
+    peak_total = peak_one = 0.0
 
     def watch(t: int) -> None:
-        nonlocal peak_held
-        peak_held = max(peak_held, sum(b.value(r.price) for b in r.books))
+        nonlocal peak_total, peak_one
+        peak_total = max(peak_total, sum(b.value(r.price) for b in r.books))
+        peak_one = max(peak_one, *(b.value(r.price) for b in r.books))
 
     run_day(r, fb, 3, on_tick=watch)
     assert r.stopped and "3:55" in r.stopped and fb.positions() == {}
-    # the REAL account limit holds across all 12 strategies (buys stop at $20; the price can
-    # still drift up to 4% in this made-up day after buying, so allow that much)
-    assert peak_held <= 20.0 * 1.045
+    # buys stop at the limits; the price can drift up to 4% in this made-up day after buying
+    assert 20.0 * 1.045 < peak_total <= 240.0 * 1.045  # several strategies hold at once
+    assert peak_one <= 20.0 * 1.045  # but no strategy holds more than its own $20
     ev = events(tmp_path)
     status = [e for e in ev if e["kind"] == "status"][-1]
     assert set(status["books"]) == {b.label for b in books}
     assert all("pretend_balance" in v for v in status["books"].values())
-    saved = json.loads((tmp_path / "s.json").read_text())["books"]
+    saved = json.loads((tmp_path / "paper_state.json").read_text())["books"]
     for b in books:
         assert saved[b.label]["closed_pnl"] == pytest.approx(b.start + b.closed - 50.0)
     orders = {e["strategy"] for e in ev if e["kind"] == "order"}
@@ -296,7 +302,8 @@ def test_account_limit_refuses_buys_when_full(tmp_path: Path) -> None:
     for b in r.books:
         b.strategy.dollars = 20.0  # type: ignore[attr-defined]  # each wants the whole $20
     run_day(r, fb, 3)
-    assert any(e["kind"] == "account_full" for e in events(tmp_path))
+    vetoes = [e for e in events(tmp_path) if e["kind"] == "account_veto"]
+    assert any(e["reason"] == "account limit reached" for e in vetoes)
 
 
 def test_one_strategy_halt_stops_only_that_strategy(tmp_path: Path) -> None:
@@ -316,3 +323,16 @@ def test_one_strategy_halt_stops_only_that_strategy(tmp_path: Path) -> None:
     assert r2.books[0].halted and not r2.books[1].halted  # remembered next day
     run_day(r2, fb2, 4)
     assert not [o for o in fb2.submitted if o.client_id.startswith("ma_cross_day")]
+
+
+def test_account_daily_loss_30_halts_everything(tmp_path: Path) -> None:
+    from trading_bot.execution.paper_runner import build
+
+    def crash(i: int) -> float:  # rises (many buy), then falls 50% in a minute
+        return 100.0 if i < 60 else (100 + 0.05 * (i - 60) if i < 120 else 50.0)
+
+    fb = FakeBroker({"SPY": session(2, wave) + session(3, crash)}, COSTS)
+    r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")
+    run_day(r, fb, 3)
+    assert r.stopped and "risk halt" in r.stopped and "daily loss" in r.stopped
+    assert fb.positions() == {}

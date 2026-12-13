@@ -74,10 +74,11 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
 - 2026-12-13 (Jake): runner now trades EVERY day strategy Alpaca paper can run, 12 labels:
   coin_flip_day, ma_cross_day, momentum_day, orb_day, channel_day, rsi_day, vwap_day,
   bollinger_day, gap_follow_day, gap_fade_day, volume_spike_day, ml_day. Each has its own
-  pretend $50 (own limits, own halt, balance in logs and data/paper_state.json); the real
-  account-wide limits ($20 SPY, $30 total, $2.50/day, 1 order/s, 200/day) still apply to all
-  together, so in practice one strategy at a time fills the $20 (dry run 2026-12-11: vwap_day
-  held it 10:22-14:56, others logged "account_full"). Raising that needs Jake's written OK.
+  pretend $50 (own $50 limits: $20 position, $2.50/day, own halt; balance in logs and
+  data/paper_state.json). Account-wide paper limits raised with Jake's written OK 2026-12-13:
+  $240 per symbol and total, $30 daily loss, 15% drop from the $600 account peak; still $10
+  per order, 1 order/s, 200 orders/day. Dry run 2026-12-11: 85 orders by 10 strategies, up to
+  $160 held at once, 20 buys delayed a second by the 1 order/s limit, flat by 3:55 PM.
   New strategies 2 (day coin flip), 6-9, 16, 20, 23 use textbook settings; NOT yet run in the
   simulator. Not live: 10 pairs (needs shorting; Alpaca can't short part-shares, a whole SPY
   share > $20), 11/12/48 HFT (simulator only), 29 news (no news data yet), 44 0DTE options

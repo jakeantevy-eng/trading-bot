@@ -55,11 +55,16 @@ risk:
   fat_finger_frac: 0.005
 
 # Live paper trading (Alpaca PAPER account, fake money). Day trades only: flat by 3:55 PM.
-# The account-wide risk limits above apply to all strategies together; each strategy gets an
-# equal share of the $20 per-symbol limit. Settings = the ones picked in the simulator at $50.
+# Each strategy has its own pretend $50 and the $50-sized `risk` limits above for itself.
+# The whole account uses `account_limits` (anything not listed comes from `risk`).
+# Jake approved these in writing on 2026-12-13, for paper trading only: 12 strategies x $20.
 paper:
   symbol: SPY
-  start_equity: 50.0
+  start_equity: 50.0          # per strategy; the account is 12 x $50 = $600
+  account_limits:
+    max_position: 240.0
+    max_gross: 240.0
+    daily_loss: 30.0
   strategies:
     # Every day strategy in CLAUDE.md that Alpaca paper can run (Jake, 2026-12-13), even the
     # ones that failed the simulator. Each has its own pretend $50; the account limits still

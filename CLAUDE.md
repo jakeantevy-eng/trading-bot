@@ -63,6 +63,11 @@ yourself.
    - max drawdown from equity peak: 15% ($7.50) → halt
    - stale data guard: no new orders if market data is older than 500 ms
    - fat-finger guard: reject any limit price more than 0.5% from mid
+   - Live paper trading only (Jake approved in writing, 2026-12-13): every strategy has its own
+     pretend $50 and the limits above apply to each strategy on its own. The whole paper
+     account allows up to $20 per strategy, $240 in total, and a $30 daily loss limit for the
+     account (flatten everything and halt until I restart it by hand). Each strategy must
+     still be flat by 3:55 PM. The simulator keeps the $50 limits above.
 6. execution/router.py: places/cancels/amends orders, tracks state (new/partial/filled/
    cancelled/rejected), reconciles with the exchange every 10s, cancels all open orders on
    startup and on shutdown.
