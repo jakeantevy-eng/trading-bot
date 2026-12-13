@@ -67,8 +67,10 @@ class RiskManager:
     _orders_this_sec: int = 0
 
     def size_order(self, symbol: str, target: float, current: float,
-                   positions: dict[str, float], now_ns: int, day: str) -> float:
-        """Dollar amount to buy (+) or sell (-) towards `target`, after every limit. 0 = no order."""
+                   positions: dict[str, float], now_ns: int, day: str,
+                   count: bool = True) -> float:
+        """Dollar amount to buy (+) or sell (-) towards `target`, after every limit. 0 = no order.
+        count=False: size only, without using up the order-rate limits."""
         lim = self.limits
         if self.halted:
             return 0.0
@@ -85,6 +87,8 @@ class RiskManager:
         closing_all = target == 0.0 and abs(delta) >= abs(current) - 1e-12
         if abs(delta) < lim.min_order and not (closing_all and abs(current) > 1e-9):
             return 0.0
+        if not count:
+            return delta
         return delta if self.count_order(symbol, now_ns, day) else 0.0
 
     def count_order(self, symbol: str, now_ns: int, day: str) -> bool:

@@ -61,6 +61,19 @@ paper:
   symbol: SPY
   start_equity: 50.0
   strategies:
+    # Every day strategy in CLAUDE.md that Alpaca paper can run (Jake, 2026-12-13), even the
+    # ones that failed the simulator. Each has its own pretend $50; the account limits still
+    # apply to all of them together. Settings for 2 and 6-23 are textbook starting values,
+    # not yet tested in the simulator.
+    - {label: coin_flip_day, kind: coin_flip, every: 30, seed: 0}
     - {label: ma_cross_day, kind: ma_cross, fast: 20, slow: 120}
     - {label: momentum_day, kind: momentum, lookback: 60, threshold: 0.005}
     - {label: orb_day, kind: orb, minutes: 30, stop: mid}
+    - {label: channel_day, kind: channel, n: 60, exit_n: 30}
+    - {label: rsi_day, kind: rsi, period: 14, low: 30, exit_at: 50}
+    - {label: vwap_day, kind: vwap, wait: 15}
+    - {label: bollinger_day, kind: bollinger, n: 20, k: 2.0}
+    - {label: gap_follow_day, kind: gap, mode: follow, min_gap: 0.003}
+    - {label: gap_fade_day, kind: gap, mode: fade, min_gap: 0.003}
+    - {label: volume_spike_day, kind: volume_spike, n: 30, mult: 5, hold: 15}
+    - {label: ml_day, kind: ml, horizon: 15, enter_p: 0.55, exit_p: 0.5}

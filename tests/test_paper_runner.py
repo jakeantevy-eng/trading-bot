@@ -252,3 +252,67 @@ def test_next_start_is_next_weekday_9am_new_york() -> None:
     assert next_start(fri_late) == datetime(2026, 12, 21, 9, 0, tzinfo=NY)
     mon_early = datetime(2026, 12, 14, 8, 0, tzinfo=NY)
     assert next_start(mon_early) == datetime(2026, 12, 14, 9, 0, tzinfo=NY)
+
+
+def all_config_books() -> list[Book]:
+    import yaml
+
+    from trading_bot.execution.paper_runner import ROOT, make_books
+
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+    return make_books(cfg, Limits.from_config(cfg["risk"]))
+
+
+def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path) -> None:
+    books = all_config_books()
+    assert len(books) == 12 and len({b.label for b in books}) == 12
+    fb = FakeBroker({"SPY": session(2, wave) + session(3, wave)}, COSTS)
+    r = Runner(books, fb, Limits(), Log(tmp_path, "paper"), State.load(tmp_path / "s.json", 50.0),
+               Ledger(tmp_path / "p.sqlite"), kill_path=tmp_path / "KILL")
+    peak_held = 0.0
+
+    def watch(t: int) -> None:
+        nonlocal peak_held
+        peak_held = max(peak_held, sum(b.value(r.price) for b in r.books))
+
+    run_day(r, fb, 3, on_tick=watch)
+    assert r.stopped and "3:55" in r.stopped and fb.positions() == {}
+    # the REAL account limit holds across all 12 strategies (buys stop at $20; the price can
+    # still drift up to 4% in this made-up day after buying, so allow that much)
+    assert peak_held <= 20.0 * 1.045
+    ev = events(tmp_path)
+    status = [e for e in ev if e["kind"] == "status"][-1]
+    assert set(status["books"]) == {b.label for b in books}
+    assert all("pretend_balance" in v for v in status["books"].values())
+    saved = json.loads((tmp_path / "s.json").read_text())["books"]
+    for b in books:
+        assert saved[b.label]["closed_pnl"] == pytest.approx(b.start + b.closed - 50.0)
+    orders = {e["strategy"] for e in ev if e["kind"] == "order"}
+    assert len(orders) >= 3  # several different strategies really traded
+
+
+def test_account_limit_refuses_buys_when_full(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+    for b in r.books:
+        b.strategy.dollars = 20.0  # type: ignore[attr-defined]  # each wants the whole $20
+    run_day(r, fb, 3)
+    assert any(e["kind"] == "account_full" for e in events(tmp_path))
+
+
+def test_one_strategy_halt_stops_only_that_strategy(tmp_path: Path) -> None:
+    from trading_bot.risk.manager import RiskManager
+
+    def crash(i: int) -> float:
+        return 100.0 if i < 60 else (100 + 0.05 * (i - 60) if i < 120 else 99.0)
+
+    r, fb = make(tmp_path, session(2, wave) + session(3, crash), limits=Limits(daily_loss=50))
+    ma = r.books[0]
+    ma.risk = RiskManager(Limits(daily_loss=0.01))  # this strategy's own limit trips first
+    run_day(r, fb, 3)
+    assert ma.halted and "daily loss" in ma.halted
+    assert r.stopped and "3:55" in r.stopped  # the rest kept going to the end of the day
+    assert "strategy_halt" in (tmp_path / "alerts.log").read_text()
+    r2, fb2 = make(tmp_path, session(3, crash) + session(4, wave), limits=Limits(daily_loss=50))
+    assert r2.books[0].halted and not r2.books[1].halted  # remembered next day
+    run_day(r2, fb2, 4)
+    assert not [o for o in fb2.submitted if o.client_id.startswith("ma_cross_day")]

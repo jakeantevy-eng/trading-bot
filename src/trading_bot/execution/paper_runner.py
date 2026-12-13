@@ -15,7 +15,11 @@ What it does every second:
 - turns each strategy's target into orders, through the risk manager (account-wide limits:
   $20 per symbol, $30 total, $10 per order, 1 order/second, 200/day, $2.50 daily loss,
   15% drop from peak, no orders on quotes older than 500 ms);
-- every strategy has its own label in the logs and its own share of the $20 per-symbol limit;
+- every strategy has its own label and its own pretend $50 account in the logs, with its own
+  $50-sized limits ($20 position, $10 order, $2.50 daily loss, 15% drop: that strategy alone
+  sells and sits out until Jake runs --clear-halt). On top, the real account-wide limits above
+  apply to all strategies together: when the $20 of SPY is used up, other buys are refused
+  and logged as "account_full";
 - 3:45 PM no new trades; 3:50 PM strategies sell; 3:53 PM runner sells anything left;
   3:55 PM if anything is still held, it closes the whole account and raises an alert;
   then it cancels all orders and stops.
@@ -44,10 +48,18 @@ from trading_bot.data.recorder import Log
 from trading_bot.execution.broker import AlpacaPaperBroker, Bar, Broker, FakeBroker, OrderState
 from trading_bot.risk.manager import Limits, RiskManager
 from trading_bot.strategy.base import NY, BarStrategy, History, SymbolBars
+from trading_bot.strategy.baselines import CoinFlipDay
+from trading_bot.strategy.bollinger import Bollinger
+from trading_bot.strategy.channel import ChannelBreakout
 from trading_bot.strategy.day_swing import ny_minute
+from trading_bot.strategy.gap import Gap
 from trading_bot.strategy.ma_cross import MACross
+from trading_bot.strategy.ml import MLPredict
 from trading_bot.strategy.momentum import Momentum
 from trading_bot.strategy.orb import OpeningRangeBreakout
+from trading_bot.strategy.rsi import RSI
+from trading_bot.strategy.volume_spike import VolumeSpike
+from trading_bot.strategy.vwap import VWAP
 
 ROOT = Path(__file__).resolve().parents[3]
 MIN_NS = 60_000_000_000
@@ -79,9 +91,18 @@ class Book:
     applied: float = 0.0  # filled qty of `order` already counted
     applied_cash: float = 0.0
     target: float | None = None  # this bar's target in dollars (None = leave alone)
+    start: float = 50.0  # this strategy's own pretend balance
+    closed: float = 0.0  # its profit on earlier days
+    peak: float = 50.0
+    halted: str | None = None  # its own risk halt: sells and sits out until cleared
+    risk: RiskManager = field(default_factory=lambda: RiskManager(Limits()))
 
     def value(self, price: float) -> float:
         return self.qty * price
+
+    def equity(self, price: float) -> float:
+        held = self.qty * price if self.qty else 0.0
+        return self.start + self.closed + self.cash + held
 
     def pnl(self, price: float) -> float:
         return self.cash + self.qty * price
@@ -120,19 +141,21 @@ class State:
     peak: float = 0.0
     closed_pnl: float = 0.0  # profit of all finished days
     halted: str | None = None  # set by a risk halt; blocks every start until Jake clears it
+    books: dict[str, dict[str, Any]] = field(default_factory=dict)  # each strategy's own $50
 
     @classmethod
     def load(cls, path: Path, start_equity: float) -> State:
         if path.exists():
             d = json.loads(path.read_text())
-            return cls(path, start_equity, d["peak"], d["closed_pnl"], d.get("halted"))
+            return cls(path, start_equity, d["peak"], d["closed_pnl"], d.get("halted"),
+                       d.get("books", {}))
         return cls(path, start_equity, start_equity, 0.0)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"_": "state: paper runner, do not edit by hand",
                                          "peak": self.peak, "closed_pnl": self.closed_pnl,
-                                         "halted": self.halted}))
+                                         "halted": self.halted, "books": self.books}))
 
 
 @dataclass
@@ -155,6 +178,19 @@ class Runner:
 
     def __post_init__(self) -> None:
         self.risk = RiskManager(self.limits)  # live: a halt lasts until restarted by hand
+        for b in self.books:  # each strategy's own pretend $50, carried over from earlier days
+            saved = self.state.books.get(b.label, {})
+            b.risk = RiskManager(self.limits)
+            b.start = self.state.start_equity
+            b.closed = saved.get("closed_pnl", 0.0)
+            b.peak = saved.get("peak", b.start)
+            b.halted = saved.get("halted")
+
+    def _save_books(self) -> None:
+        for b in self.books:
+            self.state.books[b.label] = {"closed_pnl": b.closed, "peak": b.peak,
+                                         "halted": b.halted}
+        self.state.save()
 
     # ---------- start ----------
     def preflight(self, now_ns: int) -> None:
@@ -175,6 +211,14 @@ class Runner:
             raise SystemExit(f"Stopped for good: equity ${equity:.2f} is 15%+ below the peak "
                              f"${self.state.peak:.2f}. Only Jake can decide what happens next.")
         self.risk.on_equity(equity, ny_day(now_ns))
+        for b in self.books:
+            eq = b.start + b.closed
+            if not b.halted and eq <= b.peak * (1 - self.limits.max_drawdown_frac):
+                b.halted = f"15% drop: ${eq:.2f} vs peak ${b.peak:.2f}"
+            b.risk.on_equity(eq, ny_day(now_ns))
+            if b.halted:
+                self.log.alert("strategy_sitting_out", strategy=b.label, why=b.halted)
+        self._save_books()
         self.warmup(now_ns)
 
     def warmup(self, now_ns: int) -> None:
@@ -209,6 +253,7 @@ class Runner:
                 self.state.halted = f"{day}: {self.risk.halted}"  # saved by stop()
                 self.stop(now_ns, f"risk halt: {self.risk.halted}", alert=True)
                 return False
+            self._strategy_limits(day)
             if m >= FORCE_SELL_MIN:
                 for bk in self.books:
                     if bk.qty > 1e-12:
@@ -225,11 +270,32 @@ class Runner:
             if m != self.last_status_min and OPEN_MIN <= m < CLOSE_MIN:
                 self.last_status_min = m
                 self.log.event("status", equity=round(equity, 4), price=self.price,
-                               books={b.label: {"qty": b.qty, "pnl": round(b.pnl(self.price), 4)}
+                               books={b.label: {"qty": b.qty, "pnl": round(b.pnl(self.price), 4),
+                                                "pretend_balance": round(b.equity(self.price), 4)}
                                       for b in self.books})
         except Exception as e:  # noqa: BLE001 - network trouble: log it, retry next second
             self.log.alert("tick_error", error=repr(e))
         return True
+
+    def _strategy_limits(self, day: str) -> None:
+        """Each strategy's own $50 limits: daily loss $2.50, 15% drop from its own peak."""
+        changed = False
+        for b in self.books:
+            if b.halted:
+                continue
+            eq = b.equity(self.price)
+            if eq > b.peak:
+                b.peak, changed = eq, True
+            why = b.risk.on_equity(eq, day)
+            if not why and eq <= b.peak * (1 - self.limits.max_drawdown_frac):
+                why = f"15% drop: ${eq:.2f} vs peak ${b.peak:.2f}"
+            if why:
+                b.halted, changed = f"{day}: {why}", True
+                self.log.alert("strategy_halt", strategy=b.label, why=why, equity=round(eq, 4))
+                if b.qty > 1e-12:
+                    b.target = 0.0
+        if changed:
+            self._save_books()
 
     def _history(self, now_ns: int, bk: Book) -> History:
         sb = SymbolBars(
@@ -255,6 +321,8 @@ class Runner:
             for bk in self.books:
                 tgt = bk.strategy.on_bar(self._history(seen_at, bk))
                 bk.target = tgt.get(self.symbol)
+                if bk.halted:  # sitting out: only selling is allowed
+                    bk.target = 0.0 if bk.qty > 1e-12 else None
                 self.log.event("decision", strategy=bk.label, bar_start_ns=b.start_ns,
                                bar=[b.open, b.high, b.low, b.close, b.volume],
                                held=bk.qty, target=bk.target)
@@ -273,7 +341,8 @@ class Runner:
                 if abs(bk.qty) < 1e-9:
                     bk.qty = 0.0
                 self.log.event("fill", strategy=bk.label, qty=o.side * new_qty,
-                               price=o.avg_price, held=bk.qty, status=o.status)
+                               price=o.avg_price, held=bk.qty, status=o.status,
+                               pretend_balance=round(bk.equity(o.avg_price), 4))
             if o.done:
                 self.ledger.update(o)
                 if o.status != "filled":
@@ -309,8 +378,18 @@ class Runner:
                     continue
                 self._send(bk, -1, now_ns, qty=bk.qty)
                 continue
-            delta = self.risk.size_order(self.symbol, total - cur + want, total,
-                                         {self.symbol: total}, now_ns, day)
+            # first this strategy's own $50 limits, then the real account-wide limits
+            own = bk.risk.size_order(self.symbol, want, cur, {self.symbol: cur}, now_ns, day,
+                                     count=False)
+            delta = 0.0
+            if own > 0:
+                delta = self.risk.size_order(self.symbol, total + own, total,
+                                             {self.symbol: total}, now_ns, day)
+                if delta <= 0:
+                    self.log.event("account_full", strategy=bk.label, wanted=round(own, 2),
+                                   account_held=round(total, 2))
+            elif own < 0 and self.risk.count_order(self.symbol, now_ns, day):
+                delta = own
             if delta > 0:
                 self._send(bk, +1, now_ns, notional=delta)
             elif delta < 0:
@@ -354,32 +433,57 @@ class Runner:
                 time.sleep(0.2)
         pnl = sum(b.pnl(self.price) for b in self.books) if self.price == self.price else 0.0
         self.state.closed_pnl += pnl
-        self.state.save()
-        fields: dict[str, Any] = {"why": why, "day_pnl": round(pnl, 4),
-                                  "books": {b.label: round(b.pnl(self.price), 4)
-                                            for b in self.books}}
+        books = {}
+        for b in self.books:
+            day_pnl = b.pnl(self.price) if self.price == self.price else 0.0
+            b.closed += day_pnl
+            b.peak = max(b.peak, b.start + b.closed)
+            books[b.label] = {"day_pnl": round(day_pnl, 4),
+                              "pretend_balance": round(b.start + b.closed, 4),
+                              "sitting_out": b.halted}
+        self._save_books()
+        fields: dict[str, Any] = {"why": why, "day_pnl": round(pnl, 4), "books": books}
         (self.log.alert if alert else self.log.event)("stopped", **fields)
 
 
 # ---------------------------------------------------------------------------
+def make_strategy(s: dict[str, Any], sym: str, dollars: float) -> BarStrategy:
+    """One strategy from its config.yaml line."""
+    k = s["kind"]
+    if k == "coin_flip":
+        return CoinFlipDay(sym, s["every"], dollars, s.get("seed", 0))
+    if k == "ma_cross":
+        return MACross(sym, s["fast"], s["slow"], dollars, "day")
+    if k == "momentum":
+        return Momentum(sym, s["lookback"], s["threshold"], dollars, "day")
+    if k == "orb":
+        return OpeningRangeBreakout(sym, s["minutes"], s["stop"], dollars)
+    if k == "channel":
+        return ChannelBreakout(sym, s["n"], s["exit_n"], dollars)
+    if k == "rsi":
+        return RSI(sym, s["period"], s["low"], s["exit_at"], dollars)
+    if k == "vwap":
+        return VWAP(sym, s["wait"], dollars)
+    if k == "bollinger":
+        return Bollinger(sym, s["n"], s["k"], dollars)
+    if k == "gap":
+        return Gap(sym, s["mode"], s["min_gap"], dollars)
+    if k == "volume_spike":
+        return VolumeSpike(sym, s["n"], s["mult"], s["hold"], dollars)
+    if k == "ml":
+        return MLPredict(sym, s["horizon"], s["enter_p"], s["exit_p"], dollars)
+    raise ValueError(f"unknown strategy kind {k}")
+
+
 def make_books(cfg: dict[str, Any], limits: Limits) -> list[Book]:
-    """The strategies to run, each with an equal share of the per-symbol limit."""
-    specs = cfg["paper"]["strategies"]
-    share = round(limits.max_position / len(specs), 2)
-    books = []
-    for s in specs:
-        kind, sym = s["kind"], cfg["paper"]["symbol"]
-        strat: BarStrategy
-        if kind == "ma_cross":
-            strat = MACross(sym, s["fast"], s["slow"], share, "day")
-        elif kind == "momentum":
-            strat = Momentum(sym, s["lookback"], s["threshold"], share, "day")
-        elif kind == "orb":
-            strat = OpeningRangeBreakout(sym, s["minutes"], s["stop"], share)
-        else:
-            raise ValueError(f"unknown strategy kind {kind}")
-        books.append(Book(s["label"], strat))
-    return books
+    """The strategies to run. Each sizes its trades as if it had its own pretend $50 (up to the
+    $20 per-symbol limit); the account-wide limits then decide what is really allowed."""
+    sym = cfg["paper"]["symbol"]
+    labels = [s["label"] for s in cfg["paper"]["strategies"]]
+    if len(set(labels)) != len(labels):
+        raise ValueError("every strategy needs its own label")
+    return [Book(s["label"], make_strategy(s, sym, limits.max_position))
+            for s in cfg["paper"]["strategies"]]
 
 
 def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper",
@@ -530,8 +634,12 @@ def main() -> None:
     if a.clear_halt:
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
         st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
-        print(f"Cleared halt: {st.halted}")
+        print(f"Cleared account halt: {st.halted}")
         st.halted = None
+        for label, saved in st.books.items():
+            if saved.get("halted"):
+                print(f"Cleared {label}: {saved['halted']}")
+                saved["halted"] = None
         st.save()
         return
     if a.wait:
@@ -560,6 +668,8 @@ def main() -> None:
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
         st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
         bad = problems(b, st, ROOT / "KILL")
+        sitting = [k for k, v in st.books.items() if v.get("halted")]
+        print("Strategies sitting out after their own halt:", ", ".join(sitting) or "none")
         print("Result:", "PASS" if not bad else "FAIL - " + "; ".join(bad))
         if bad:
             sys.exit(1)

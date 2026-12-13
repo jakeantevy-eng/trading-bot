@@ -71,7 +71,19 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   refuses if not flat / KILL file / risk halt saved (needs --clear-halt by Jake) / 15% drop.
   Only one runner can trade at a time (data/paper_runner.lock). Turn off: launchctl bootout
   gui/$(id -u)/com.tradingbot.paper && rm ~/Library/LaunchAgents/com.tradingbot.paper.plist
-- Paper trading these 3 goes against CLAUDE.md Phase 4 (only survivors); Jake asked for it.
+- 2026-12-13 (Jake): runner now trades EVERY day strategy Alpaca paper can run, 12 labels:
+  coin_flip_day, ma_cross_day, momentum_day, orb_day, channel_day, rsi_day, vwap_day,
+  bollinger_day, gap_follow_day, gap_fade_day, volume_spike_day, ml_day. Each has its own
+  pretend $50 (own limits, own halt, balance in logs and data/paper_state.json); the real
+  account-wide limits ($20 SPY, $30 total, $2.50/day, 1 order/s, 200/day) still apply to all
+  together, so in practice one strategy at a time fills the $20 (dry run 2026-12-11: vwap_day
+  held it 10:22-14:56, others logged "account_full"). Raising that needs Jake's written OK.
+  New strategies 2 (day coin flip), 6-9, 16, 20, 23 use textbook settings; NOT yet run in the
+  simulator. Not live: 10 pairs (needs shorting; Alpaca can't short part-shares, a whole SPY
+  share > $20), 11/12/48 HFT (simulator only), 29 news (no news data yet), 44 0DTE options
+  (no options code yet), 50/51 watch-only, 53/56 not on Alpaca, 59 no money.
+- Paper trading strategies that failed or skipped the simulator goes against CLAUDE.md Phase 4
+  (only survivors); Jake asked for it.
 - Next: after Monday's close, compare paper fills with the simulator for the same day.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
