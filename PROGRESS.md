@@ -63,11 +63,16 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   $50-sized limits, labels in logs/paper.jsonl, orders in data/paper.sqlite, peak equity in
   data/paper_state.json. Prices by web request every 5 s (free plan = 1 live stream, used by
   recorder). Dry run on 2026-12-11 OK: 8 orders, flat by 3:55. 78 tests pass.
-- NOT yet tested against real Alpaca: maintenance Sat 2026-12-12 2 PM-8 PM ET blocked it
-  (recorder also lost data from 2:11 PM until Alpaca returns). Run --check Monday first.
+- 2026-12-13: --check against real Alpaca PASSED (paper account ACTIVE, no positions).
+  Waiter started (logs/paper_auto.log): starts the runner Mon 2026-12-14 9:00 AM ET after the check.
+- Auto start every weekday 9:00 AM ET: ~/Library/LaunchAgents/com.tradingbot.paper.plist opens
+  Terminal with scripts/paper_auto.command (--auto). (A plain scheduled job can't write the
+  existing logs: macOS privacy blocks it; Terminal can.) --auto skips holidays and short days,
+  refuses if not flat / KILL file / risk halt saved (needs --clear-halt by Jake) / 15% drop.
+  Only one runner can trade at a time (data/paper_runner.lock). Turn off: launchctl bootout
+  gui/$(id -u)/com.tradingbot.paper && rm ~/Library/LaunchAgents/com.tradingbot.paper.plist
 - Paper trading these 3 goes against CLAUDE.md Phase 4 (only survivors); Jake asked for it.
-- Next: Monday 2026-12-14: Jake starts the runner (steps in chat); after the close, compare
-  paper fills with the simulator for the same day.
+- Next: after Monday's close, compare paper fills with the simulator for the same day.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

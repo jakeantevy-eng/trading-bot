@@ -3,6 +3,9 @@
 
 Start (Monday, before 9:30 AM New York):   uv run python -m trading_bot.execution.paper_runner
 Read-only check (no orders):               uv run python -m trading_bot.execution.paper_runner --check
+Automatic weekday start (used by the 9:00 AM schedule): ... paper_runner --auto
+Wait for the next weekday 9:00 AM, then --auto:          ... paper_runner --wait
+Allow starts again after a risk halt (Jake only):       ... paper_runner --clear-halt
 Dry run on a saved day (pretend broker):   uv run python -m trading_bot.execution.paper_runner --dry-run 2026-12-11
 Emergency stop:                            uv run python -m trading_bot.ops.killswitch
 
@@ -16,12 +19,15 @@ What it does every second:
 - 3:45 PM no new trades; 3:50 PM strategies sell; 3:53 PM runner sells anything left;
   3:55 PM if anything is still held, it closes the whole account and raises an alert;
   then it cancels all orders and stops.
-Daily-loss or 15%-drop halt -> sell everything and stop until restarted by hand.
+Daily-loss or 15%-drop halt -> sell everything and stop until restarted by hand: the halt is
+saved, and every later start (including the automatic one) refuses until --clear-halt is run.
+--auto only trades full days (9:30-4:00); holidays and short days are skipped.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import sqlite3
 import sys
@@ -29,7 +35,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import numpy as np
 import yaml
@@ -113,18 +119,20 @@ class State:
     start_equity: float
     peak: float = 0.0
     closed_pnl: float = 0.0  # profit of all finished days
+    halted: str | None = None  # set by a risk halt; blocks every start until Jake clears it
 
     @classmethod
     def load(cls, path: Path, start_equity: float) -> State:
         if path.exists():
             d = json.loads(path.read_text())
-            return cls(path, start_equity, d["peak"], d["closed_pnl"])
+            return cls(path, start_equity, d["peak"], d["closed_pnl"], d.get("halted"))
         return cls(path, start_equity, start_equity, 0.0)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"_": "state: paper runner, do not edit by hand",
-                                         "peak": self.peak, "closed_pnl": self.closed_pnl}))
+                                         "peak": self.peak, "closed_pnl": self.closed_pnl,
+                                         "halted": self.halted}))
 
 
 @dataclass
@@ -152,6 +160,9 @@ class Runner:
     def preflight(self, now_ns: int) -> None:
         if self.kill_path.exists():
             raise SystemExit(f"KILL file exists ({self.kill_path}). Delete it by hand to restart.")
+        if self.state.halted:
+            raise SystemExit(f"Halted by a risk limit ({self.state.halted}). Only Jake can allow "
+                             "a restart: paper_runner --clear-halt")
         self.log.event("start", account=self.broker.check_paper(),
                        strategies=[b.label for b in self.books])
         self.broker.cancel_all()
@@ -195,6 +206,7 @@ class Runner:
                 self._poll_bars(now_ns)
             equity = self._equity()
             if self.risk.on_equity(equity, day):
+                self.state.halted = f"{day}: {self.risk.halted}"  # saved by stop()
                 self.stop(now_ns, f"risk halt: {self.risk.halted}", alert=True)
                 return False
             if m >= FORCE_SELL_MIN:
@@ -403,32 +415,64 @@ def dry_run(day: str, out_dir: Path) -> Runner:
     return r
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Paper-trading runner (fake money, day trades only)")
-    ap.add_argument("--dry-run", metavar="YYYY-MM-DD",
-                    help="replay a saved day with a pretend broker; no orders are sent")
-    ap.add_argument("--check", action="store_true",
-                    help="read-only check of the paper account and price data; places no orders")
-    a = ap.parse_args()
-    if a.check:
-        b = AlpacaPaperBroker(ROOT)
-        now = time.time_ns()
-        print("Account:", b.check_paper())
-        print("Positions:", b.positions() or "none (good: the bot must start flat)")
-        bars = b.bars("SPY", now - 5 * 24 * 3600 * 10**9, now)
-        print(f"SPY 1-minute bars, last 5 days: {len(bars)}")
-        q = b.quote("SPY")
-        print(f"SPY quote: bid {q.bid} ask {q.ask}, {(time.time_ns() - q.ts_ns) / 1e6:,.0f} ms old "
-              "(must be under 500 ms during market hours to trade)")
-        print("KILL file:", "PRESENT - delete it to allow a start" if (ROOT / "KILL").exists()
-              else "none (good)")
-        return
-    if a.dry_run:
-        out = ROOT / "logs" / "dryrun"
-        for f in ("paper_dryrun.jsonl", "paper.sqlite", "paper_state.json"):
-            (out / f).unlink(missing_ok=True)
-        r = dry_run(a.dry_run, out)
-        print(f"Dry run {a.dry_run}: stopped ({r.stopped}). Log: {out / 'paper_dryrun.jsonl'}")
+def problems(broker: Broker, state: State, kill_path: Path) -> list[str]:
+    """Reasons the bot must not start (empty list = OK to start)."""
+    out = []
+    try:
+        broker.check_paper()
+    except Exception as e:  # noqa: BLE001 - any failure here means do not start
+        return [f"paper account check failed: {e!r}"]
+    if kill_path.exists():
+        out.append("KILL file present")
+    if held := broker.positions():
+        out.append(f"account is not flat: {held}")
+    if state.halted:
+        out.append(f"halted by a risk limit ({state.halted}); needs --clear-halt by Jake")
+    if state.start_equity + state.closed_pnl <= state.peak * 0.85:
+        out.append("15% drop from peak reached: stopped for good")
+    return out
+
+
+def full_day(broker: Broker, day: str) -> str | None:
+    """None if `day` is a normal 9:30-4:00 trading day, else why the bot sits it out."""
+    hours = broker.session(day)
+    if hours is None:
+        return f"market closed on {day}"
+    if hours != ("09:30", "16:00"):
+        return f"short trading day on {day} ({hours[0]}-{hours[1]}): skipped to stay safe"
+    return None
+
+
+def single_instance(path: Path) -> IO[str] | None:
+    """Hold a lock so only one runner trades at a time. None if another one already runs."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = path.open("w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+def next_start(now: datetime) -> datetime:
+    """The next weekday 9:00 AM New York at or after `now`."""
+    t = now.astimezone(NY).replace(hour=9, minute=0, second=0, microsecond=0)
+    if t < now:
+        t += timedelta(days=1)
+    while t.weekday() >= 5:
+        t += timedelta(days=1)
+    return t
+
+
+LOCK = ROOT / "data" / "paper_runner.lock"
+
+
+def run_live(lock: IO[str] | None = None) -> None:
+    lock = lock or single_instance(LOCK)
+    if lock is None:
+        print(f"{datetime.now(NY):%Y-%m-%d %H:%M} Another paper runner is already running; "
+              "this one does nothing.", flush=True)
         return
     broker = AlpacaPaperBroker(ROOT)
     r = build(broker, ROOT / "logs", ROOT / "data")
@@ -443,7 +487,91 @@ def main() -> None:
             time.sleep(1 - (time.time() % 1))
     except KeyboardInterrupt:
         r.stop(time.time_ns(), "stopped by hand (Ctrl+C)")
-    print(f"Stopped: {r.stopped}")
+    print(f"Stopped: {r.stopped}", flush=True)
+    lock.close()
+
+
+def auto() -> None:
+    """Weekday start: same checks as --check, then run, or explain why not."""
+    stamp = f"{datetime.now(NY):%Y-%m-%d %H:%M}"
+    lock = single_instance(LOCK)
+    if lock is None:
+        print(f"{stamp} Another paper runner is already running; this one does nothing.",
+              flush=True)
+        return
+    broker = AlpacaPaperBroker(ROOT)
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+    state = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+    if why := full_day(broker, datetime.now(NY).date().isoformat()):
+        print(f"{stamp} Not trading today: {why}.", flush=True)
+        return
+    if bad := problems(broker, state, ROOT / "KILL"):
+        Log(ROOT / "logs", "paper").alert("auto_start_refused", problems=bad)
+        print(f"{stamp} NOT STARTED: " + "; ".join(bad), flush=True)
+        sys.exit(1)
+    print(f"{stamp} Check passed (paper account, flat, no KILL file, no halt). Starting.",
+          flush=True)
+    run_live(lock)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Paper-trading runner (fake money, day trades only)")
+    ap.add_argument("--dry-run", metavar="YYYY-MM-DD",
+                    help="replay a saved day with a pretend broker; no orders are sent")
+    ap.add_argument("--check", action="store_true",
+                    help="read-only check of the paper account and price data; places no orders")
+    ap.add_argument("--auto", action="store_true",
+                    help="weekday start: run the check, then trade only if it passes")
+    ap.add_argument("--wait", action="store_true",
+                    help="wait until the next weekday 9:00 AM New York, then --auto")
+    ap.add_argument("--clear-halt", action="store_true",
+                    help="Jake only: allow starts again after a risk halt")
+    a = ap.parse_args()
+    if a.clear_halt:
+        cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+        st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+        print(f"Cleared halt: {st.halted}")
+        st.halted = None
+        st.save()
+        return
+    if a.wait:
+        when = next_start(datetime.now(NY))
+        print(f"{datetime.now(NY):%Y-%m-%d %H:%M} Waiting until {when:%A %Y-%m-%d %H:%M} "
+              "New York time.", flush=True)
+        while datetime.now(NY) < when:
+            time.sleep(min(60.0, max(0.5, (when - datetime.now(NY)).total_seconds())))
+        auto()
+        return
+    if a.auto:
+        auto()
+        return
+    if a.check:
+        b = AlpacaPaperBroker(ROOT)
+        now = time.time_ns()
+        print("Account:", b.check_paper())
+        print("Positions:", b.positions() or "none (good: the bot must start flat)")
+        bars = b.bars("SPY", now - 5 * 24 * 3600 * 10**9, now)
+        print(f"SPY 1-minute bars, last 5 days: {len(bars)}")
+        q = b.quote("SPY")
+        print(f"SPY quote: bid {q.bid} ask {q.ask}, {(time.time_ns() - q.ts_ns) / 1e6:,.0f} ms old "
+              "(must be under 500 ms during market hours to trade)")
+        print("KILL file:", "PRESENT - delete it to allow a start" if (ROOT / "KILL").exists()
+              else "none (good)")
+        cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+        st = State.load(ROOT / "data" / "paper_state.json", cfg["paper"]["start_equity"])
+        bad = problems(b, st, ROOT / "KILL")
+        print("Result:", "PASS" if not bad else "FAIL - " + "; ".join(bad))
+        if bad:
+            sys.exit(1)
+        return
+    if a.dry_run:
+        out = ROOT / "logs" / "dryrun"
+        for f in ("paper_dryrun.jsonl", "paper.sqlite", "paper_state.json"):
+            (out / f).unlink(missing_ok=True)
+        r = dry_run(a.dry_run, out)
+        print(f"Dry run {a.dry_run}: stopped ({r.stopped}). Log: {out / 'paper_dryrun.jsonl'}")
+        return
+    run_live()
 
 
 if __name__ == "__main__":

@@ -65,6 +65,7 @@ class Broker(Protocol):
     def order(self, o: OrderState) -> OrderState: ...
     def quote(self, symbol: str) -> Quote: ...
     def bars(self, symbol: str, start_ns: int, end_ns: int) -> list[Bar]: ...
+    def session(self, day: str) -> tuple[str, str] | None: ...
 
 
 def _ns(t: datetime) -> int:
@@ -94,6 +95,18 @@ class AlpacaPaperBroker:
             raise RuntimeError(f"Refusing to run: not the paper account ({url})")
         a: Any = self.trading.get_account()
         return f"paper account {a.status}, cash ${float(a.cash):,.2f}"
+
+    def session(self, day: str) -> tuple[str, str] | None:
+        """Stock market open and close (\"HH:MM\" New York) on `day`, or None if closed."""
+        from datetime import date
+
+        from alpaca.trading.requests import GetCalendarRequest
+
+        d = date.fromisoformat(day)
+        cal: Any = self.trading.get_calendar(GetCalendarRequest(start=d, end=d))
+        if not cal:
+            return None
+        return cal[0].open.strftime("%H:%M"), cal[0].close.strftime("%H:%M")
 
     def positions(self) -> dict[str, float]:
         ps: Any = self.trading.get_all_positions()
@@ -165,6 +178,7 @@ class FakeBroker:
     fail_requests: bool = False
     paper: bool = True
     closed_all_at: list[int] = field(default_factory=list)
+    hours: tuple[str, str] | None = ("09:30", "16:00")  # what session() reports
 
     def _check(self) -> None:
         if self.fail_requests:
@@ -174,6 +188,9 @@ class FakeBroker:
         if not self.paper:
             raise RuntimeError("Refusing to run: not the paper account")
         return "pretend paper account"
+
+    def session(self, day: str) -> tuple[str, str] | None:
+        return self.hours
 
     def positions(self) -> dict[str, float]:
         self._check()

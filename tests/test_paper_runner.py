@@ -9,7 +9,16 @@ import pytest
 from trading_bot.backtest.simulator import Costs
 from trading_bot.data.recorder import Log
 from trading_bot.execution.broker import Bar, FakeBroker
-from trading_bot.execution.paper_runner import Book, Ledger, Runner, State
+from trading_bot.execution.paper_runner import (
+    Book,
+    Ledger,
+    Runner,
+    State,
+    full_day,
+    next_start,
+    problems,
+    single_instance,
+)
 from trading_bot.ops.killswitch import kill
 from trading_bot.risk.manager import Limits
 from trading_bot.strategy.base import NY
@@ -188,3 +197,58 @@ def test_daily_pnl_saved_for_the_drop_rule(tmp_path: Path) -> None:
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["_"].startswith("state:")
     assert saved["closed_pnl"] == pytest.approx(sum(b.pnl(r.price) for b in r.books))
+
+
+def test_risk_halt_blocks_every_later_start_until_cleared(tmp_path: Path) -> None:
+    def crash(i: int) -> float:
+        return 100.0 if i < 60 else (100 + 0.05 * (i - 60) if i < 120 else 90.0)
+
+    r, fb = make(tmp_path, session(2, wave) + session(3, crash), limits=Limits(daily_loss=0.30))
+    run_day(r, fb, 3)
+    st = State.load(tmp_path / "state.json", 50.0)
+    assert st.halted and "daily loss" in st.halted
+    assert any("halted" in p for p in problems(fb, st, tmp_path / "KILL"))
+    r2, fb2 = make(tmp_path, session(4, wave), limits=Limits(daily_loss=0.30))
+    with pytest.raises(SystemExit, match="Only Jake"):
+        r2.preflight(ns(4, 9, 25))
+    st.halted = None  # what --clear-halt does
+    st.save()
+    assert problems(fb2, State.load(tmp_path / "state.json", 50.0), tmp_path / "KILL") == []
+
+
+def test_auto_start_check_lists_every_problem(tmp_path: Path) -> None:
+    fb = FakeBroker({"SPY": session(2, wave)}, COSTS)
+    st = State(tmp_path / "s.json", 50.0)
+    assert problems(fb, st, tmp_path / "KILL") == []
+    (tmp_path / "KILL").write_text("x")
+    fb.qty["SPY"] = 0.01
+    bad = problems(fb, st, tmp_path / "KILL")
+    assert any("KILL" in b for b in bad) and any("not flat" in b for b in bad)
+    fb.paper = False
+    assert "paper account check failed" in problems(fb, st, tmp_path / "KILL")[0]
+
+
+def test_auto_start_skips_holidays_and_short_days() -> None:
+    fb = FakeBroker({"SPY": []}, COSTS)
+    assert full_day(fb, "2026-12-14") is None
+    fb.hours = ("09:30", "13:00")
+    assert "short trading day" in (full_day(fb, "2026-12-24") or "")
+    fb.hours = None
+    assert "closed" in (full_day(fb, "2026-12-25") or "")
+
+
+def test_only_one_runner_at_a_time(tmp_path: Path) -> None:
+    first = single_instance(tmp_path / "lock")
+    assert first is not None
+    assert single_instance(tmp_path / "lock") is None
+    first.close()
+    assert single_instance(tmp_path / "lock") is not None
+
+
+def test_next_start_is_next_weekday_9am_new_york() -> None:
+    sun = datetime(2026, 12, 13, 12, 40, tzinfo=NY)
+    assert next_start(sun) == datetime(2026, 12, 14, 9, 0, tzinfo=NY)
+    fri_late = datetime(2026, 12, 18, 10, 0, tzinfo=NY)
+    assert next_start(fri_late) == datetime(2026, 12, 21, 9, 0, tzinfo=NY)
+    mon_early = datetime(2026, 12, 14, 8, 0, tzinfo=NY)
+    assert next_start(mon_early) == datetime(2026, 12, 14, 9, 0, tzinfo=NY)
