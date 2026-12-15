@@ -55,19 +55,26 @@ risk:
   fat_finger_frac: 0.005
 
 # Live paper trading (Alpaca PAPER account, fake money). Day trades only: flat by 3:55 PM.
-# Each strategy has its own pretend $50 and the $50-sized `risk` limits above for itself.
-# The whole account uses `account_limits` (anything not listed comes from `risk`).
-# Jake approved these in writing on 2026-12-13, for paper trading only: 12 strategies x $20.
+# Jake approved these limits in writing on 2026-12-15, for paper trading only. The bot's
+# balance is the real Alpaca paper balance (read on the first run, then tracked in
+# data/paper_state.json), split equally between the strategies as their pretend balances.
+# Anything not listed here comes from `risk` above (1 order/second, 200/day, 500 ms, $1 min).
 paper:
   symbol: SPY
-  start_equity: 50.0          # per strategy; the account is 12 x $50 = $600
-  account_limits:
-    max_position: 240.0
-    max_gross: 240.0
-    daily_loss: 30.0
+  start_equity: alpaca        # the real paper balance (about $100,000)
+  strategy_limits:            # each strategy on its own
+    max_position: 5000.0
+    max_gross: 5000.0
+    max_order: 2000.0
+    daily_loss_frac: 0.05     # 5% of its share, as before
+  account_limits:             # all strategies together
+    max_position: 20000.0
+    max_gross: 20000.0
+    max_order: 2000.0
+    daily_loss_frac: 0.05     # 5% of the balance, as before
   strategies:
     # Every day strategy in CLAUDE.md that Alpaca paper can run (Jake, 2026-12-13), even the
-    # ones that failed the simulator. Each has its own pretend $50; the account limits still
+    # ones that failed the simulator. Each has its own pretend balance; the account limits
     # apply to all of them together. Settings for 2 and 6-23 are textbook starting values,
     # not yet tested in the simulator.
     - {label: coin_flip_day, kind: coin_flip, every: 30, seed: 0}

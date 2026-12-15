@@ -66,6 +66,7 @@ class Broker(Protocol):
     def quote(self, symbol: str) -> Quote: ...
     def bars(self, symbol: str, start_ns: int, end_ns: int) -> list[Bar]: ...
     def session(self, day: str) -> tuple[str, str] | None: ...
+    def equity(self) -> float: ...
 
 
 def _ns(t: datetime) -> int:
@@ -107,6 +108,11 @@ class AlpacaPaperBroker:
         if not cal:
             return None
         return cal[0].open.strftime("%H:%M"), cal[0].close.strftime("%H:%M")
+
+    def equity(self) -> float:
+        """The paper account's balance (fake money)."""
+        a: Any = self.trading.get_account()
+        return float(a.equity)
 
     def positions(self) -> dict[str, float]:
         ps: Any = self.trading.get_all_positions()
@@ -179,6 +185,7 @@ class FakeBroker:
     paper: bool = True
     closed_all_at: list[int] = field(default_factory=list)
     hours: tuple[str, str] | None = ("09:30", "16:00")  # what session() reports
+    balance: float = 100_000.0  # what equity() reports
 
     def _check(self) -> None:
         if self.fail_requests:
@@ -191,6 +198,9 @@ class FakeBroker:
 
     def session(self, day: str) -> tuple[str, str] | None:
         return self.hours
+
+    def equity(self) -> float:
+        return self.balance
 
     def positions(self) -> dict[str, float]:
         self._check()

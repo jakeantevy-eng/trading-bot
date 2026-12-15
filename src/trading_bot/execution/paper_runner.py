@@ -12,20 +12,22 @@ Emergency stop:                            uv run python -m trading_bot.ops.kill
 What it does every second:
 - KILL file present -> cancel all orders, sell everything, stop (within 2 seconds).
 - picks up newly finished 1-minute bars (9:30-4 only) and shows them to each strategy;
-- turns each strategy's target into orders, through the risk manager (account-wide limits,
-  paper only, approved by Jake 2026-12-13: $240 per symbol and in total, $30 daily loss,
-  15% drop from the $600 account peak; plus $10 per order, 1 order/second, 200/day, no
-  orders on quotes older than 500 ms);
-- every strategy has its own label and its own pretend $50 account in the logs, with its own
-  $50-sized limits ($20 position, $10 order, $2.50 daily loss, 15% drop: that strategy alone
-  sells and sits out until Jake runs --clear-halt). On top, the account-wide limits above
-  apply to all strategies together: buys past them are refused and logged as "account_veto" with the reason;
+- every strategy has its own label in the logs and its own pretend balance;
+- turns each strategy's target into orders, through the risk manager. Paper only, approved by
+  Jake 2026-12-15: the bot's balance is the real Alpaca paper balance (about $100,000), split
+  equally between the strategies. Each strategy: up to $5,000 held, $2,000 per order, daily
+  loss 5% of its share, 15% drop from its peak -> that strategy alone sells and sits out until
+  Jake runs --clear-halt. Whole account: up to $20,000 held in total, $2,000 per order, daily
+  loss 5% of the balance, 15% drop from peak; 1 order/second, 200/day, no orders on quotes
+  older than 500 ms; buying stops when only (strategies + 5) of the 200 daily orders are left,
+  so every strategy can still sell. Buys past a limit are refused and logged as "account_veto" with why;
 - 3:45 PM no new trades; 3:50 PM strategies sell; 3:53 PM runner sells anything left;
   3:55 PM if anything is still held, it closes the whole account and raises an alert;
   then it cancels all orders and stops.
 Daily-loss or 15%-drop halt -> sell everything and stop until restarted by hand: the halt is
 saved, and every later start (including the automatic one) refuses until --clear-halt is run.
---auto only trades full days (9:30-4:00); holidays and short days are skipped.
+--auto only trades full days (9:30-4:00); holidays and short days are skipped. It retries the
+check for up to 5 minutes, since the internet can take a moment after the Mac wakes up.
 """
 
 from __future__ import annotations
@@ -69,6 +71,7 @@ MUST_BE_FLAT_MIN = 15 * 60 + 55  # anything left: close the whole account, alert
 BAR_DELAY_NS = 3_000_000_000     # wait 3 s after a minute ends before asking for its bar
 POLL_NS = 5_000_000_000
 RECONCILE_NS = 10_000_000_000
+EXIT_SPARE = 5  # daily orders kept for selling: one per strategy plus this many
 
 
 def ny_day(ns: int) -> str:
@@ -147,13 +150,14 @@ class State:
     def load(cls, path: Path, start_equity: float) -> State:
         if path.exists():
             d = json.loads(path.read_text())
-            return cls(path, start_equity, d["peak"], d["closed_pnl"], d.get("halted"),
-                       d.get("books", {}))
+            return cls(path, d.get("start_equity", start_equity), d["peak"], d["closed_pnl"],
+                       d.get("halted"), d.get("books", {}))
         return cls(path, start_equity, start_equity, 0.0)
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"_": "state: paper runner, do not edit by hand",
+                                         "start_equity": self.start_equity,
                                          "peak": self.peak, "closed_pnl": self.closed_pnl,
                                          "halted": self.halted, "books": self.books}))
 
@@ -386,6 +390,13 @@ class Runner:
             own = bk.risk.size_order(self.symbol, want, cur, {self.symbol: cur}, now_ns, day,
                                      count=False)
             delta = 0.0
+            if own > 0 and self.risk.orders_left(day) <= len(self.books) + EXIT_SPARE:
+                # keep enough of the 200 daily orders for every strategy to sell
+                self.log.event("account_veto", strategy=bk.label, wanted=round(own, 2),
+                               account_held=round(total, 2),
+                               reason="saving the last daily orders for selling")
+                bk.target = None
+                continue
             if own > 0:
                 n_vetoes = len(self.risk.vetoes)
                 delta = self.risk.size_order(self.symbol, total + own, total,
@@ -493,21 +504,39 @@ def make_books(cfg: dict[str, Any], limits: Limits) -> list[Book]:
             for s in cfg["paper"]["strategies"]]
 
 
-def account_start(cfg: dict[str, Any]) -> float:
-    """The account's pretend balance: $50 for each strategy (12 x $50 = $600)."""
-    return float(cfg["paper"]["start_equity"]) * len(cfg["paper"]["strategies"])
+def paper_limits(cfg: dict[str, Any], balance: float) -> tuple[Limits, Limits, float]:
+    """(each strategy's limits, the whole account's limits, each strategy's pretend balance).
+    The balance is the real Alpaca paper balance, split equally between the strategies.
+    Daily loss limits are a share of the balance (5%); everything not listed in config.yaml
+    `paper` comes from `risk`. Approved by Jake for paper trading only (2026-12-15)."""
+    n = len(cfg["paper"]["strategies"])
+    each = balance / n
+
+    def make(over: dict[str, float], bal: float) -> Limits:
+        vals = {k: v for k, v in over.items() if k != "daily_loss_frac"}
+        return Limits.from_config({**cfg["risk"], **vals,
+                                   "daily_loss": over["daily_loss_frac"] * bal})
+
+    return (make(cfg["paper"]["strategy_limits"], each),
+            make(cfg["paper"]["account_limits"], balance), each)
+
+
+def load_state(cfg: dict[str, Any], broker: Broker, data_dir: Path) -> State:
+    """Saved state; on the very first run, start from the real paper account balance."""
+    path = data_dir / "paper_state.json"
+    if path.exists() and "start_equity" in json.loads(path.read_text()):
+        return State.load(path, 0.0)
+    return State.load(path, broker.equity())
 
 
 def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper",
           kill_path: Path = ROOT / "KILL") -> Runner:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-    limits = Limits.from_config(cfg["risk"])
-    return Runner(make_books(cfg, limits), broker, limits, Log(logs_dir, log_name),
-                  State.load(data_dir / "paper_state.json", account_start(cfg)),
+    state = load_state(cfg, broker, data_dir)
+    each_lim, acct_lim, each = paper_limits(cfg, state.start_equity)
+    return Runner(make_books(cfg, each_lim), broker, each_lim, Log(logs_dir, log_name), state,
                   Ledger(data_dir / "paper.sqlite"), cfg["paper"]["symbol"], kill_path,
-                  account_limits=Limits.from_config({**cfg["risk"],
-                                                     **cfg["paper"]["account_limits"]}),
-                  book_start=float(cfg["paper"]["start_equity"]))
+                  account_limits=acct_lim, book_start=each)
 
 
 def dry_run(day: str, out_dir: Path) -> Runner:
@@ -610,7 +639,7 @@ def run_live(lock: IO[str] | None = None) -> None:
     lock.close()
 
 
-def auto() -> None:
+def auto(tries: int = 20, wait_s: float = 15.0) -> None:
     """Weekday start: same checks as --check, then run, or explain why not."""
     stamp = f"{datetime.now(NY):%Y-%m-%d %H:%M}"
     lock = single_instance(LOCK)
@@ -618,13 +647,23 @@ def auto() -> None:
         print(f"{stamp} Another paper runner is already running; this one does nothing.",
               flush=True)
         return
-    broker = AlpacaPaperBroker(ROOT)
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-    state = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
-    if why := full_day(broker, datetime.now(NY).date().isoformat()):
+    for attempt in range(tries):  # just after waking, the internet may not be back yet
+        try:
+            broker = AlpacaPaperBroker(ROOT)
+            why = full_day(broker, datetime.now(NY).date().isoformat())
+            bad = [] if why else problems(broker, load_state(cfg, broker, ROOT / "data"),
+                                           ROOT / "KILL")
+            if not any("check failed" in b for b in bad):
+                break
+        except Exception as e:  # noqa: BLE001 - network not up yet: wait and retry
+            bad, why = [f"could not reach Alpaca: {e!r}"], None
+        print(f"{datetime.now(NY):%H:%M:%S} try {attempt + 1}: {bad[0]}; retrying", flush=True)
+        time.sleep(wait_s)
+    if why:
         print(f"{stamp} Not trading today: {why}.", flush=True)
         return
-    if bad := problems(broker, state, ROOT / "KILL"):
+    if bad:
         Log(ROOT / "logs", "paper").alert("auto_start_refused", problems=bad)
         print(f"{stamp} NOT STARTED: " + "; ".join(bad), flush=True)
         sys.exit(1)
@@ -648,7 +687,7 @@ def main() -> None:
     a = ap.parse_args()
     if a.clear_halt:
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-        st = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
+        st = State.load(ROOT / "data" / "paper_state.json", 0.0)
         print(f"Cleared account halt: {st.halted}")
         st.halted = None
         for label, saved in st.books.items():
@@ -681,7 +720,12 @@ def main() -> None:
         print("KILL file:", "PRESENT - delete it to allow a start" if (ROOT / "KILL").exists()
               else "none (good)")
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-        st = State.load(ROOT / "data" / "paper_state.json", account_start(cfg))
+        st = load_state(cfg, b, ROOT / "data")
+        acct = paper_limits(cfg, st.start_equity)[1]
+        print(f"Bot balance: ${st.start_equity + st.closed_pnl:,.2f} (started at "
+              f"${st.start_equity:,.2f}); limits: ${acct.max_order:,.0f} per order, "
+              f"${paper_limits(cfg, st.start_equity)[0].max_position:,.0f} per strategy, "
+              f"${acct.max_gross:,.0f} in total, daily loss ${acct.daily_loss:,.0f}")
         bad = problems(b, st, ROOT / "KILL")
         sitting = [k for k, v in st.books.items() if v.get("halted")]
         print("Strategies sitting out after their own halt:", ", ".join(sitting) or "none")

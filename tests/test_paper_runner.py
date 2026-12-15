@@ -270,10 +270,15 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
     r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")  # the real config.yaml
     books = r.books
     assert len(books) == 12 and len({b.label for b in books}) == 12
-    acct = r.risk.limits  # approved by Jake 2026-12-13, paper only
-    assert (acct.max_position, acct.max_gross, acct.daily_loss) == (240.0, 240.0, 30.0)
-    assert all(b.risk.limits.max_position == 20.0 and b.start == 50.0 for b in books)
-    assert r.state.start_equity == 600.0
+    acct = r.risk.limits  # approved by Jake 2026-12-15, paper only
+    assert (acct.max_position, acct.max_gross, acct.max_order) == (20000.0, 20000.0, 2000.0)
+    assert acct.daily_loss == pytest.approx(5000.0)  # 5% of the $100,000 paper balance
+    each = 100_000 / 12
+    for b in books:
+        assert (b.risk.limits.max_position, b.risk.limits.max_order) == (5000.0, 2000.0)
+        assert b.start == pytest.approx(each)
+        assert b.risk.limits.daily_loss == pytest.approx(0.05 * each)
+    assert r.state.start_equity == 100_000.0
     peak_total = peak_one = 0.0
 
     def watch(t: int) -> None:
@@ -284,15 +289,17 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
     run_day(r, fb, 3, on_tick=watch)
     assert r.stopped and "3:55" in r.stopped and fb.positions() == {}
     # buys stop at the limits; the price can drift up to 4% in this made-up day after buying
-    assert 20.0 * 1.045 < peak_total <= 240.0 * 1.045  # several strategies hold at once
-    assert peak_one <= 20.0 * 1.045  # but no strategy holds more than its own $20
+    assert 5000.0 * 1.045 < peak_total <= 20000.0 * 1.045  # several strategies hold at once
+    assert peak_one <= 5000.0 * 1.045  # but no strategy holds more than its own $5,000
+    biggest = r.ledger.db.execute("SELECT max(notional) FROM orders").fetchone()[0]
+    assert 0 < biggest <= 2000.0  # $2,000 per order
     ev = events(tmp_path)
     status = [e for e in ev if e["kind"] == "status"][-1]
     assert set(status["books"]) == {b.label for b in books}
     assert all("pretend_balance" in v for v in status["books"].values())
     saved = json.loads((tmp_path / "paper_state.json").read_text())["books"]
     for b in books:
-        assert saved[b.label]["closed_pnl"] == pytest.approx(b.start + b.closed - 50.0)
+        assert saved[b.label]["closed_pnl"] == pytest.approx(b.closed)
     orders = {e["strategy"] for e in ev if e["kind"] == "order"}
     assert len(orders) >= 3  # several different strategies really traded
 
@@ -325,7 +332,7 @@ def test_one_strategy_halt_stops_only_that_strategy(tmp_path: Path) -> None:
     assert not [o for o in fb2.submitted if o.client_id.startswith("ma_cross_day")]
 
 
-def test_account_daily_loss_30_halts_everything(tmp_path: Path) -> None:
+def test_account_daily_loss_5pct_halts_everything(tmp_path: Path) -> None:
     from trading_bot.execution.paper_runner import build
 
     def crash(i: int) -> float:  # rises (many buy), then falls 50% in a minute
@@ -336,3 +343,30 @@ def test_account_daily_loss_30_halts_everything(tmp_path: Path) -> None:
     run_day(r, fb, 3)
     assert r.stopped and "risk halt" in r.stopped and "daily loss" in r.stopped
     assert fb.positions() == {}
+
+
+def test_balance_comes_from_the_paper_account_once(tmp_path: Path) -> None:
+    from trading_bot.execution.paper_runner import build
+
+    fb = FakeBroker({"SPY": session(2, wave)}, COSTS, balance=98_765.0)
+    r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")
+    assert r.state.start_equity == 98_765.0
+    r.state.save()
+    fb.balance = 1.0  # later days keep the saved starting balance (profit is tracked by the bot)
+    assert build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL").state.start_equity == 98_765.0
+
+
+def test_daily_order_limit_always_leaves_orders_to_sell(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from trading_bot.execution.paper_runner import build
+
+    fb = FakeBroker({"SPY": session(2, wave) + session(3, wave)}, COSTS)
+    r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")
+    r.risk.limits = replace(r.risk.limits, max_orders_per_day=40)  # runs out early in the day
+    run_day(r, fb, 3)
+    ev = events(tmp_path)
+    assert any(e.get("reason") == "saving the last daily orders for selling" for e in ev)
+    assert len(fb.submitted) <= 40
+    assert not (tmp_path / "alerts.log").exists() or "not_flat_at_355" not in (
+        tmp_path / "alerts.log").read_text()  # every strategy sold by itself before 3:55

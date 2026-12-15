@@ -85,7 +85,17 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   (no options code yet), 50/51 watch-only, 53/56 not on Alpaca, 59 no money.
 - Paper trading strategies that failed or skipped the simulator goes against CLAUDE.md Phase 4
   (only survivors); Jake asked for it.
-- Next: after Monday's close, compare paper fills with the simulator for the same day.
+- 2026-12-14 (Mon): first live paper day ran by itself 9:00-3:55: 83 orders, all filled, flat,
+  bot -$0.64 = Alpaca balance $99,999.36. vs simulator: reports/paper_vs_sim_2026-12-14.md;
+  gap 31% (>30%) -> diagnosed: simulator costs ~1.85 bp per fill vs live 0.48 bp (gap 15%
+  with live-like costs); kept the stricter simulator. Tool: backtest/compare_paper.py <day>.
+- 2026-12-15 (Jake approved, paper only): balance = real Alpaca paper balance ($99,999.36),
+  split 12 ways; each strategy $5,000 max, $2,000/order; account $20,000 total; daily loss
+  5% (account $5,000, strategy 5% of its share); 15% drop, 1/s, 200/day unchanged. Buying
+  stops when only 17 daily orders are left so every strategy can sell (the dry run hit 200
+  at 2:56 PM before this). Old $50 state kept in data/paper_state_50dollar_until_2026-12-14.json.
+  Schedule moved to 8:55 AM weekdays (Mac wakes 8:55: Jake runs the pmset commands; sudo).
+- Next: after each close, run compare_paper for the day; 14 days for Phase 4.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

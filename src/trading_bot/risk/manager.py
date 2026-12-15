@@ -91,6 +91,11 @@ class RiskManager:
             return delta
         return delta if self.count_order(symbol, now_ns, day) else 0.0
 
+    def orders_left(self, day: str) -> int:
+        """Orders still allowed today under the daily limit."""
+        self._roll_day(day)
+        return self.limits.max_orders_per_day - self._orders_today
+
     def count_order(self, symbol: str, now_ns: int, day: str) -> bool:
         """Order-rate limits (max per second, max per day). True = allowed, and counted."""
         lim = self.limits
