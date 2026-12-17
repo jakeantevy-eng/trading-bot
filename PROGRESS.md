@@ -1,4 +1,4 @@
-State: project progress tracker (not a rules file). Last updated 2026-12-12 (Phase 2 started).
+State: project progress tracker (not a rules file). Last updated 2026-12-17 (Phase 4 paper trading, Part A+B of Jake's 2026-12-17 list).
 
 # Where we are
 - Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
@@ -96,6 +96,20 @@ State: project progress tracker (not a rules file). Last updated 2026-12-12 (Pha
   at 2:56 PM before this). Old $50 state kept in data/paper_state_50dollar_until_2026-12-14.json.
   Schedule moved to 8:55 AM weekdays (Mac wakes 8:55: Jake runs the pmset commands; sudo).
 - Next: after each close, run compare_paper for the day; 14 days for Phase 4.
+- 2026-12-15..17: Mac slept on battery with the lid closed: prices reached the bot 3-15 min late
+  (Tue-Thu results distorted). Tue 12:25 a lost reply made a duplicate $2,000 buy (~$12.58).
+- 2026-12-17 Part A (commit 9725071): safety sell (battery / prices 2+ min late / bot stalled),
+  order lookup before any retry (no duplicates), books matched with Alpaca at start and every
+  5 min (leftovers sold at start), Mac keep-awake job 8:50-4:05 weekdays while plugged in
+  (scripts/mac/, installed; undo: scripts/mac/uninstall_keep_awake.sh as admin), wake 8:50.
+- 2026-12-17 Part B (Jake approved in writing, paper only): from Fri 2026-12-18, 27 strategies:
+  the 12, plus 29 news follow-through (20 big stocks, Alpaca news), 44 SPY 0DTE options (spend
+  at most 5% of its slice a day), plus 13 short versions (upside-down chart). Equal slices
+  (~$3,700), each may use its whole slice; whole shares; 1,000 orders/day; 4:05 PM ranking table
+  in reports/daily/<day>.md (data in reports/daily/results.csv). Skipped: 48 (sim only),
+  50/51 (watch-only), 53/56 (not on Alpaca), 59 (no money); multi-day ones wait in Later.
+  Not yet in the simulator: shorts, news, options (Part D).
+- Next (Jake's list): Part C, run in the cloud with GitHub Actions; Part D, nightly practice.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

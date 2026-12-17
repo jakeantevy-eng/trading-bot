@@ -38,6 +38,7 @@ class History:
         self._seen = dict.fromkeys(bars, 0)
         self._pos: dict[str, float] = {}
         self.now_ns = 0
+        self._news: list[tuple[int, tuple[str, ...]]] = []  # (published ns, symbols), by time
 
     # -- used by the simulator --
     def _reveal(self, symbol: str, upto: int, now_ns: int) -> None:
@@ -77,6 +78,10 @@ class History:
         if j < 0:
             raise IndexError(f"{symbol} bar {i} is before the start of the data")
         return float(self._bars[symbol].cols[field][j])
+
+    def news(self) -> list[tuple[int, tuple[str, ...]]]:
+        """News items published so far: (time in ns, stocks it is about). Never later ones."""
+        return [n for n in self._news if n[0] <= self.now_ns]
 
     def end_ns(self, symbol: str, i: int = -1) -> int:
         k = self._seen[symbol]

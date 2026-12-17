@@ -109,6 +109,11 @@ def compare(day: str, strategy_limits: Limits, start_cash: float) -> str:  # pra
               "| live 1st buy | sim SIP 1st buy |"), "|---|---|---|---|---|---|---|---|"]
     tot = {"live": 0.0, "SIP": 0.0, "IEX": 0.0}
     for s in cfg["paper"]["strategies"]:
+        if s.get("short") or s["kind"] in ("news", "options_orb"):  # not in the simulator yet
+            lv = live.get(s["label"], Side())
+            lines.append(f"| {s['label']} | {lv.pnl:+.4f} | not simulated yet | | {lv.orders} "
+                         "| | | |")
+            continue
         sims: dict[str, Side] = {}
         for feed, b in bars.items():
             strat = make_strategy(s, "SPY", strategy_limits.max_position)

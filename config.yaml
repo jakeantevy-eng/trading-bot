@@ -55,28 +55,32 @@ risk:
   fat_finger_frac: 0.005
 
 # Live paper trading (Alpaca PAPER account, fake money). Day trades only: flat by 3:55 PM.
-# Jake approved these limits in writing on 2026-12-15, for paper trading only. The bot's
+# Jake approved these limits in writing on 2026-12-17 (replacing 2026-12-15), paper only. The bot's
 # balance is the real Alpaca paper balance (read on the first run, then tracked in
 # data/paper_state.json), split equally between the strategies as their pretend balances.
-# Anything not listed here comes from `risk` above (1 order/second, 200/day, 500 ms, $1 min).
+# Anything not listed here comes from `risk` above (1 order/second, 500 ms, $1 min); the whole
+# account may send 1,000 orders a day.
 paper:
   symbol: SPY
   start_equity: alpaca        # the real paper balance (about $100,000)
-  strategy_limits:            # each strategy on its own
-    max_position: 5000.0
-    max_gross: 5000.0
-    max_order: 2000.0
-    daily_loss_frac: 0.05     # 5% of its share, as before
+  # "slice" = the balance split equally between all strategies; "balance" = all of it.
+  strategy_limits:            # each strategy on its own: it may use its whole slice
+    max_position: slice
+    max_gross: slice
+    max_order: slice
+    daily_loss_frac: 0.05     # 5% of its slice
   account_limits:             # all strategies together
-    max_position: 20000.0
-    max_gross: 20000.0
-    max_order: 2000.0
-    daily_loss_frac: 0.05     # 5% of the balance, as before
+    max_position: balance
+    max_gross: balance
+    max_order: slice
+    max_orders_per_day: 1000
+    daily_loss_frac: 0.05     # 5% of the balance
   strategies:
-    # Every day strategy in CLAUDE.md that Alpaca paper can run (Jake, 2026-12-13), even the
-    # ones that failed the simulator. Each has its own pretend balance; the account limits
-    # apply to all of them together. Settings for 2 and 6-23 are textbook starting values,
-    # not yet tested in the simulator.
+    # Every same-day strategy Alpaca paper can run (Jake, 2026-12-17): the 12 from before,
+    # 29 news and 44 0DTE options from Phase 3B, and a short (sell-first) version of each
+    # stock strategy. Skipped: multi-day ones (Later list), 48 (market making: simulator
+    # only), 50/51 (watch-only scanners), 53/56 (futures and FX: not on Alpaca), 59 (no money).
+    # Settings are textbook starting values, not tuned. Orders are in whole shares.
     - {label: coin_flip_day, kind: coin_flip, every: 30, seed: 0}
     - {label: ma_cross_day, kind: ma_cross, fast: 20, slow: 120}
     - {label: momentum_day, kind: momentum, lookback: 60, threshold: 0.005}
@@ -89,3 +93,19 @@ paper:
     - {label: gap_fade_day, kind: gap, mode: fade, min_gap: 0.003}
     - {label: volume_spike_day, kind: volume_spike, n: 30, mult: 5, hold: 15}
     - {label: ml_day, kind: ml, horizon: 15, enter_p: 0.55, exit_p: 0.5}
+    - {label: news_day, kind: news, wait: 5, move: 0.003, hold: 30, stocks: &news_stocks [AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA, AVGO, JPM, V, UNH, XOM, LLY, WMT, MA, COST, NFLX, AMD, BAC, KO]}
+    - {label: options_0dte, kind: options_orb, minutes: 30}
+    # short versions: the same rules on the upside-down chart (sell first, buy back later)
+    - {label: coin_flip_short, kind: coin_flip, every: 30, seed: 1, short: true}
+    - {label: ma_cross_short, kind: ma_cross, fast: 20, slow: 120, short: true}
+    - {label: momentum_short, kind: momentum, lookback: 60, threshold: 0.005, short: true}
+    - {label: orb_short, kind: orb, minutes: 30, stop: mid, short: true}
+    - {label: channel_short, kind: channel, n: 60, exit_n: 30, short: true}
+    - {label: rsi_short, kind: rsi, period: 14, low: 30, exit_at: 50, short: true}
+    - {label: vwap_short, kind: vwap, wait: 15, short: true}
+    - {label: bollinger_short, kind: bollinger, n: 20, k: 2.0, short: true}
+    - {label: gap_follow_short, kind: gap, mode: follow, min_gap: 0.003, short: true}
+    - {label: gap_fade_short, kind: gap, mode: fade, min_gap: 0.003, short: true}
+    - {label: volume_spike_short, kind: volume_spike, n: 30, mult: 5, hold: 15, short: true}
+    - {label: ml_short, kind: ml, horizon: 15, enter_p: 0.55, exit_p: 0.5, short: true}
+    - {label: news_short, kind: news, wait: 5, move: 0.003, hold: 30, stocks: *news_stocks, short: true}

@@ -63,14 +63,17 @@ yourself.
    - max drawdown from equity peak: 15% ($7.50) → halt
    - stale data guard: no new orders if market data is older than 500 ms
    - fat-finger guard: reject any limit price more than 0.5% from mid
-   - Live paper trading only (Jake approved in writing, 2026-12-15; replaces the 2026-12-13
+   - Live paper trading only (Jake approved in writing, 2026-12-17; replaces the 2026-12-15
      limits): the bot's balance is the real Alpaca paper balance (about $100,000), split
-     equally between the strategies as their pretend balances. Each strategy: up to $5,000
-     per symbol, $2,000 per order. Whole account: up to $20,000 open in total across all
-     strategies, $2,000 per order. Daily loss limits stay at 5% of the balance (each
-     strategy: 5% of its share), the 15% drop rule stays, and so do 1 order/second, 200
-     orders/day, the 500 ms stale-data guard and the kill switch. Paper account only,
-     same-day trades only, everything flat by 3:55 PM. The simulator keeps the $50 limits above.
+     equally between all the strategies that run (27 on 2026-12-18, about $3,700 each). Each
+     strategy may use its whole slice: up to its slice held and per order, daily loss 5% of its
+     slice, 15% drop from its own peak. Whole account: up to the whole balance held in total,
+     one slice per order, daily loss 5% of the balance, 15% drop rule, 1 order/second,
+     1,000 orders/day, 500 ms stale-data guard, kill switch. Orders are in whole shares; short
+     (sell-first) versions of the stock strategies are allowed; 0DTE options spend at most the
+     strategy's daily loss limit per day. Safety sell on battery, prices over 2 minutes late or
+     the bot stalled over 2 minutes (those sells may ignore the 500 ms guard). Paper account
+     only, same-day trades only, everything flat by 3:55 PM. The simulator keeps the $50 limits above.
 6. execution/router.py: places/cancels/amends orders, tracks state (new/partial/filled/
    cancelled/rejected), reconciles with the exchange every 10s, cancels all open orders on
    startup and on shutdown.

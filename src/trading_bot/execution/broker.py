@@ -7,7 +7,9 @@ free plan allows one live data stream at a time and the recorder uses it.
 from __future__ import annotations
 
 import bisect
+import math
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -17,6 +19,16 @@ from typing import Any, Protocol
 from trading_bot.backtest.simulator import Costs
 
 TIMEOUT_S = 10  # never let one web request freeze the bot
+OPTION = re.compile(r"^([A-Z]+)(\d{6})([CP])(\d{8})$")  # e.g. SPY261218C00680000
+
+
+def is_option(symbol: str) -> bool:
+    return OPTION.match(symbol) is not None
+
+
+def multiplier(symbol: str) -> int:
+    """Shares per unit: an option contract is for 100 shares; a stock share is 1."""
+    return 100 if is_option(symbol) else 1
 
 
 @dataclass
@@ -66,6 +78,11 @@ class Broker(Protocol):
     def find(self, client_id: str) -> OrderState | None: ...
     def quote(self, symbol: str) -> Quote: ...
     def bars(self, symbol: str, start_ns: int, end_ns: int) -> list[Bar]: ...
+    def bars_many(self, symbols: list[str], start_ns: int, end_ns: int) -> dict[str, list[Bar]]: ...
+    def news(self, symbols: list[str], start_ns: int, end_ns: int) -> list[tuple[int, tuple[str, ...]]]: ...
+    def shortable(self, symbol: str) -> bool: ...
+    def option_contract(self, underlying: str, right: str, day: str,
+                        max_premium: float) -> tuple[str, float] | None: ...
     def session(self, day: str) -> tuple[str, str] | None: ...
     def equity(self) -> float: ...
 
@@ -84,9 +101,15 @@ class AlpacaPaperBroker:
 
         load_dotenv(root / ".env")
         key, secret = os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"]
+        from alpaca.data.historical import OptionHistoricalDataClient
+        from alpaca.data.historical.news import NewsClient
+
         self.trading = TradingClient(key, secret, paper=True)
         self.data = StockHistoricalDataClient(key, secret)
-        for c in (self.trading, self.data):  # add a timeout to every request
+        self.opt = OptionHistoricalDataClient(key, secret)
+        self.newsc = NewsClient(key, secret)
+        self._shortable: dict[str, bool] = {}
+        for c in (self.trading, self.data, self.opt, self.newsc):  # timeout on every request
             sess: Any = c._session
             sess.request = partial(sess.request, timeout=TIMEOUT_S)
 
@@ -162,9 +185,13 @@ class AlpacaPaperBroker:
                           float(o.filled_qty or 0), float(o.filled_avg_price or 0))
 
     def quote(self, symbol: str) -> Quote:
-        from alpaca.data.enums import DataFeed
-        from alpaca.data.requests import StockLatestQuoteRequest
+        from alpaca.data.enums import DataFeed, OptionsFeed
+        from alpaca.data.requests import OptionLatestQuoteRequest, StockLatestQuoteRequest
 
+        if is_option(symbol):
+            oq: Any = self.opt.get_option_latest_quote(OptionLatestQuoteRequest(
+                symbol_or_symbols=symbol, feed=OptionsFeed.INDICATIVE))[symbol]
+            return Quote(float(oq.bid_price), float(oq.ask_price), _ns(oq.timestamp))
         q: Any = self.data.get_stock_latest_quote(
             StockLatestQuoteRequest(symbol_or_symbols=symbol, feed=DataFeed.IEX))[symbol]
         return Quote(float(q.bid_price), float(q.ask_price), _ns(q.timestamp))
@@ -181,6 +208,63 @@ class AlpacaPaperBroker:
         bs: Any = self.data.get_stock_bars(req)
         return [Bar(_ns(b.timestamp), float(b.open), float(b.high), float(b.low),
                     float(b.close), float(b.volume)) for b in bs.data.get(symbol, [])]
+
+    def bars_many(self, symbols: list[str], start_ns: int, end_ns: int) -> dict[str, list[Bar]]:
+        """1-minute bars for several stocks in one request."""
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.requests import StockBarsRequest
+        from alpaca.data.timeframe import TimeFrame
+
+        req = StockBarsRequest(
+            symbol_or_symbols=symbols, timeframe=TimeFrame.Minute, feed=DataFeed.IEX,
+            start=datetime.fromtimestamp(start_ns / 1e9, tz=UTC),
+            end=datetime.fromtimestamp(end_ns / 1e9, tz=UTC))
+        bs: Any = self.data.get_stock_bars(req)
+        return {s: [Bar(_ns(b.timestamp), float(b.open), float(b.high), float(b.low),
+                        float(b.close), float(b.volume)) for b in bs.data.get(s, [])]
+                for s in symbols}
+
+    def news(self, symbols: list[str], start_ns: int, end_ns: int) -> list[tuple[int, tuple[str, ...]]]:
+        """News stories about these stocks: (published, stocks), oldest first."""
+        from alpaca.data.requests import NewsRequest
+
+        req = NewsRequest(symbols=",".join(symbols), limit=50, sort="asc",
+                          start=datetime.fromtimestamp(start_ns / 1e9, tz=UTC),
+                          end=datetime.fromtimestamp(end_ns / 1e9, tz=UTC))
+        got: Any = self.newsc.get_news(req)
+        items = got.data.get("news", []) if hasattr(got, "data") else []
+        return sorted((_ns(n.created_at), tuple(n.symbols)) for n in items)
+
+    def shortable(self, symbol: str) -> bool:
+        """Can this stock be sold short on Alpaca today (easy to borrow)? Asked once a run."""
+        if symbol not in self._shortable:
+            a: Any = self.trading.get_asset(symbol)
+            self._shortable[symbol] = bool(a.shortable and a.easy_to_borrow)
+        return self._shortable[symbol]
+
+    def option_contract(self, underlying: str, right: str, day: str,
+                        max_premium: float) -> tuple[str, float] | None:
+        """Today's (0DTE) call or put closest to the price that one contract of costs at most
+        `max_premium` dollars (ask x 100), with a real bid. (symbol, ask) or None."""
+        from datetime import date
+
+        from alpaca.data.enums import OptionsFeed
+        from alpaca.data.requests import OptionChainRequest
+        from alpaca.trading.enums import ContractType
+
+        req = OptionChainRequest(underlying_symbol=underlying, feed=OptionsFeed.INDICATIVE,
+                                 type=ContractType.CALL if right == "call" else ContractType.PUT,
+                                 expiration_date=date.fromisoformat(day))
+        chain: Any = self.opt.get_option_chain(req)
+        best: tuple[str, float] | None = None
+        for sym, snap in chain.items():
+            q = snap.latest_quote
+            if q is None or not q.bid_price or not q.ask_price:
+                continue
+            ask, bid = float(q.ask_price), float(q.bid_price)
+            if ask * 100 <= max_premium and bid >= 0.5 * ask and (best is None or ask > best[1]):
+                best = (sym, ask)
+        return best
 
 
 @dataclass
@@ -201,6 +285,8 @@ class FakeBroker:
     hours: tuple[str, str] | None = ("09:30", "16:00")  # what session() reports
     balance: float = 100_000.0  # what equity() reports
     lose_reply: int = 0  # the next N submits reach the broker, but the answer is lost (timeout)
+    news_items: list[tuple[int, tuple[str, ...]]] = field(default_factory=list)
+    no_short: set[str] = field(default_factory=set)
 
     def _check(self) -> None:
         if self.fail_requests:
@@ -230,7 +316,12 @@ class FakeBroker:
         self.qty.clear()
 
     def _price(self, symbol: str) -> float:
-        """Open of the minute in progress; between minutes, the last close."""
+        """Open of the minute in progress; between minutes, the last close. An option: its
+        value at expiry if the stock stayed at this price, plus $0.50."""
+        if m := OPTION.match(symbol):
+            under, strike = self._price(m.group(1)), int(m.group(4)) / 1000
+            inner = under - strike if m.group(3) == "C" else strike - under
+            return max(inner, 0.0) + 0.5
         bars = self.all_bars[symbol]
         i = bisect.bisect_right([b.start_ns for b in bars], self.now_ns) - 1
         if i < 0:
@@ -250,8 +341,14 @@ class FakeBroker:
         else:
             px = self.costs.fill_price(symbol, side, self._price(symbol))
             q = qty if qty is not None else (notional or 0.0) / px
-            self.qty[symbol] = self.qty.get(symbol, 0.0) + side * q
-            o = OrderState(oid, client_id, symbol, side, "filled", q, px)
+            have = self.qty.get(symbol, 0.0)
+            new = have + side * q
+            if have * new < -1e-12 or (new < -1e-12 and (abs(q - round(q)) > 1e-9
+                                                          or symbol in self.no_short)):
+                o = OrderState(oid, client_id, symbol, side, "rejected")  # as Alpaca does
+            else:
+                self.qty[symbol] = new
+                o = OrderState(oid, client_id, symbol, side, "filled", q, px)
         self.submitted.append(o)
         if self.lose_reply:
             self.lose_reply -= 1
@@ -273,5 +370,33 @@ class FakeBroker:
 
     def bars(self, symbol: str, start_ns: int, end_ns: int) -> list[Bar]:
         self._check()
-        return [b for b in self.all_bars[symbol]
+        return [b for b in self.all_bars.get(symbol, [])
                 if start_ns <= b.start_ns and b.start_ns + 60_000_000_000 <= min(end_ns, self.now_ns)]
+
+    def bars_many(self, symbols: list[str], start_ns: int, end_ns: int) -> dict[str, list[Bar]]:
+        return {s: self.bars(s, start_ns, end_ns) for s in symbols}
+
+    def news(self, symbols: list[str], start_ns: int, end_ns: int) -> list[tuple[int, tuple[str, ...]]]:
+        self._check()
+        return [n for n in self.news_items if start_ns <= n[0] <= min(end_ns, self.now_ns)
+                and set(n[1]) & set(symbols)]
+
+    def shortable(self, symbol: str) -> bool:
+        return symbol not in self.no_short
+
+    def option_contract(self, underlying: str, right: str, day: str,
+                        max_premium: float) -> tuple[str, float] | None:
+        """Pretend chain: whole-dollar strikes; the priciest contract within the budget."""
+        under = self._price(underlying)
+        yymmdd = day[2:4] + day[5:7] + day[8:10]
+        best: tuple[str, float] | None = None
+        step = max(0.001, round(under / 100, 3))  # about 1% apart, like $1 strikes on SPY
+        for i in range(-20, 21):
+            k = round((math.floor(under / step) + i) * step, 3)
+            if k <= 0:
+                continue
+            sym = f"{underlying}{yymmdd}{'C' if right == 'call' else 'P'}{round(k * 1000):08d}"
+            ask = self._price(sym) + 0.01
+            if ask * 100 <= max_premium and (best is None or ask > best[1]):
+                best = (sym, ask)
+        return best

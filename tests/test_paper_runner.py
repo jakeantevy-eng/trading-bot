@@ -27,7 +27,8 @@ from trading_bot.strategy.ma_cross import MACross
 from trading_bot.strategy.momentum import Momentum
 from trading_bot.strategy.orb import OpeningRangeBreakout
 
-COSTS = Costs(half_spread_bps={"SPY": 1.0})
+COSTS = Costs(half_spread_bps={"SPY": 1.0}, tick=0.0001)
+SCALE = 0.01  # test prices around $1, so the $6.66 test strategies can buy whole shares
 S = 1_000_000_000
 
 
@@ -38,7 +39,7 @@ def ns(day: int, h: int, m: int) -> int:
 def session(day: int, price: Callable[[int], float]) -> list[Bar]:
     out = []
     for i in range(390):
-        p = price(i)
+        p = price(i) * SCALE
         out.append(Bar(ns(day, 9, 30) + i * 60 * S, p, p + 0.05, p - 0.05, p, 1e6))
     return out
 
@@ -91,7 +92,8 @@ def test_full_day_three_strategies_labeled_capped_and_flat_by_355(tmp_path: Path
     labels = {e["strategy"] for e in orders}
     assert labels <= {"ma_cross_day", "momentum_day", "orb_day"} and len(labels) >= 2
     assert peak_total <= 20.0 + 0.5  # account-wide $20 limit (small drift allowed)
-    assert all(e["notional"] is None or e["notional"] <= 10.0 for e in orders)
+    biggest = r.ledger.db.execute("SELECT max(qty * avg_price) FROM orders").fetchone()[0]
+    assert biggest <= 10.0 * 1.01  # $10 per order (whole shares)
     assert fb.positions() == {}
     assert ny_minute(end) == 15 * 60 + 55 and r.stopped and "3:55" in r.stopped
     decisions = [e for e in ev if e["kind"] == "decision"]
@@ -275,13 +277,17 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
     fb = FakeBroker({"SPY": session(2, wave) + session(3, wave)}, COSTS)
     r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")  # the real config.yaml
     books = r.books
-    assert len(books) == 12 and len({b.label for b in books}) == 12
-    acct = r.risk.limits  # approved by Jake 2026-12-15, paper only
-    assert (acct.max_position, acct.max_gross, acct.max_order) == (20000.0, 20000.0, 2000.0)
+    n = 27  # 12 before, 29 news, 44 options, 13 short versions (Jake, 2026-12-17)
+    assert len(books) == n and len({b.label for b in books}) == n
+    assert sum(b.label.endswith("_short") for b in books) == 13
+    each = 100_000 / n
+    acct = r.risk.limits  # approved by Jake 2026-12-17, paper only
+    assert (acct.max_position, acct.max_gross) == (100_000.0, 100_000.0)
+    assert acct.max_order == pytest.approx(each) and acct.max_orders_per_day == 1000
     assert acct.daily_loss == pytest.approx(5000.0)  # 5% of the $100,000 paper balance
-    each = 100_000 / 12
-    for b in books:
-        assert (b.risk.limits.max_position, b.risk.limits.max_order) == (5000.0, 2000.0)
+    for b in books:  # each may use its whole slice; daily loss 5% of the slice
+        assert b.risk.limits.max_position == pytest.approx(each)
+        assert b.risk.limits.max_order == pytest.approx(each)
         assert b.start == pytest.approx(each)
         assert b.risk.limits.daily_loss == pytest.approx(0.05 * each)
     assert r.state.start_equity == 100_000.0
@@ -289,16 +295,18 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
 
     def watch(t: int) -> None:
         nonlocal peak_total, peak_one
-        peak_total = max(peak_total, sum(b.value(r.price) for b in r.books))
-        peak_one = max(peak_one, *(b.value(r.price) for b in r.books))
+        peak_total = max(peak_total, sum(abs(r._value(b)) for b in r.books))
+        peak_one = max(peak_one, *(abs(r._value(b)) for b in r.books))
 
     run_day(r, fb, 3, on_tick=watch)
     assert r.stopped and "3:55" in r.stopped and fb.positions() == {}
-    # buys stop at the limits; the price can drift up to 4% in this made-up day after buying
-    assert 5000.0 * 1.045 < peak_total <= 20000.0 * 1.045  # several strategies hold at once
-    assert peak_one <= 5000.0 * 1.045  # but no strategy holds more than its own $5,000
-    biggest = r.ledger.db.execute("SELECT max(notional) FROM orders").fetchone()[0]
-    assert 0 < biggest <= 2000.0  # $2,000 per order
+    # the price can drift up to 4% in this made-up day after buying
+    assert each * 1.045 < peak_total <= 100_000 * 1.045  # several strategies hold at once
+    assert peak_one <= each * 1.045  # but no strategy holds more than its own slice
+    opening = r.ledger.db.execute(  # buys by long strategies, short sales by short ones
+        "SELECT max(qty * avg_price) FROM orders WHERE (strategy LIKE '%short') = (side < 0) "
+        "AND strategy != 'options_0dte'").fetchone()[0]
+    assert 0 < opening <= each * 1.01  # never more than its slice in one order
     ev = events(tmp_path)
     status = [e for e in ev if e["kind"] == "status"][-1]
     assert set(status["books"]) == {b.label for b in books}
@@ -308,6 +316,9 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
         assert saved[b.label]["closed_pnl"] == pytest.approx(b.closed)
     orders = {e["strategy"] for e in ev if e["kind"] == "order"}
     assert len(orders) >= 3  # several different strategies really traded
+    assert any(x.endswith("_short") for x in orders)  # and some sold short
+    assert "order_rejected" not in (tmp_path / "alerts.log").read_text() if (
+        tmp_path / "alerts.log").exists() else True  # never asked Alpaca to flip in one go
 
 
 def test_account_limit_refuses_buys_when_full(tmp_path: Path) -> None:
@@ -344,9 +355,20 @@ def test_account_daily_loss_5pct_halts_everything(tmp_path: Path) -> None:
     def crash(i: int) -> float:  # rises (many buy), then falls 50% in a minute
         return 100.0 if i < 60 else (100 + 0.05 * (i - 60) if i < 120 else 50.0)
 
+    from dataclasses import replace
+
+    from trading_bot.risk.manager import RiskManager
+
     fb = FakeBroker({"SPY": session(2, wave) + session(3, crash)}, COSTS)
     r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")
-    run_day(r, fb, 3)
+    held = {"max": 0.0}
+    # the short strategies win in a crash, so the account loss here is smaller than 5%: use a
+    # $1,000 account limit to test the same rule
+    r.risk = RiskManager(replace(r.risk.limits, daily_loss=1000.0))
+
+    def watch(t: int) -> None:
+        held["max"] = max(held["max"], sum(r._value(b) for b in r.books))
+    run_day(r, fb, 3, on_tick=watch)
     assert r.stopped and "risk halt" in r.stopped and "daily loss" in r.stopped
     assert fb.positions() == {}
 
@@ -488,13 +510,19 @@ def test_extra_and_missing_shares_fixed_within_five_minutes(tmp_path: Path) -> N
 def test_restart_mid_day_keeps_each_strategys_holdings(tmp_path: Path) -> None:
     bars = session(2, wave) + session(3, wave)
     r, fb = make(tmp_path, bars)
-    run_day(r, fb, 3, until=(11, 0))  # stops without selling, like a crash
+    t = ns(3, 9, 25)
+    fb.now_ns = t
+    r.preflight(t)
+    while not any(b.qty for b in r.books) or any(b.order for b in r.books):
+        t += S  # run until a strategy holds something, then "crash" (stop without selling)
+        fb.now_ns = t
+        r.tick(t)
     before = {b.label: (b.qty, b.cash) for b in r.books}
     assert any(q > 0 for q, _ in before.values())
     r2 = Runner(make(tmp_path / "x", bars)[0].books, fb, Limits(), Log(tmp_path, "paper"),
                 State.load(tmp_path / "state.json", 50.0), Ledger(tmp_path / "p.sqlite"),
                 kill_path=tmp_path / "KILL")
-    t = ns(3, 11, 1)
+    t += 60 * S
     fb.now_ns = t
     r2.preflight(t)
     for b in r2.books:
