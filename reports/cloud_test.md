@@ -1,0 +1,13 @@
+# data: last cloud test 2026-12-17 17:52 EST
+
+```
+Account: paper account AccountStatus.ACTIVE, cash $100,099.56
+Positions: none (at start, shares no strategy owns are sold)
+SPY 1-minute bars, last 5 days: 1565
+SPY quote: bid 690.81 ask 0.0, 6,713,253 ms old (must be under 500 ms during market hours to trade)
+KILL file: none (good)
+Bot balance: $100,113.14 (started at $99,999.33); 27 strategies with $3,704 each (up to $3,704 held, $3,704 per order, daily loss $185); account: $99,999 in total, daily loss $5,000, 1000 orders/day
+Strategies sitting out after their own halt: none
+Result: PASS
+practice day 2026-12-16: 134 orders
+```
