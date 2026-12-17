@@ -41,7 +41,7 @@ def pull_repo(timeout: float = 15.0) -> tuple[str, list[str]]:
     problems = []
     for f in FILES:
         try:
-            with urllib.request.urlopen(RAW + f, timeout=timeout) as r:  # noqa: S310 - fixed https URL
+            with urllib.request.urlopen(RAW + f, timeout=timeout) as r:  # fixed https URL
                 data = r.read()
             (CACHE / Path(f).name).write_bytes(data)
         except Exception as e:  # noqa: BLE001 - keep the last copy

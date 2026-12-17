@@ -32,7 +32,7 @@ st.markdown("""
 
 
 def pct(x: float | None) -> str:
-    if x is None or x != x:
+    if x is None or pd.isna(x):
         return '<span class="flat">–</span>'
     cls = "up" if x > 0 else "down" if x < 0 else "flat"
     return f'<span class="{cls}">{x:+.2%}</span>'
