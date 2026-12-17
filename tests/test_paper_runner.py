@@ -130,11 +130,15 @@ def test_killswitch_command_works_and_blocks_restart(tmp_path: Path) -> None:
         r.preflight(ns(2, 9, 25))
 
 
-def test_refuses_to_start_if_account_not_flat(tmp_path: Path) -> None:
-    r, fb = make(tmp_path, session(2, wave))
-    fb.qty = {"SPY": 0.5}
-    with pytest.raises(SystemExit, match="must start flat"):
-        r.preflight(ns(2, 9, 25))
+def test_leftover_shares_at_start_are_sold(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+    fb.qty = {"SPY": 0.5}  # e.g. left over from yesterday; no strategy owns them
+    t = ns(3, 9, 25)
+    fb.now_ns = t
+    r.preflight(t)
+    assert fb.positions() == {}
+    assert "extra_shares" in (tmp_path / "alerts.log").read_text()
+    assert fb.submitted[-1].client_id.startswith("fix-") and fb.submitted[-1].side == -1
 
 
 def test_refuses_non_paper_account(tmp_path: Path) -> None:
@@ -196,7 +200,8 @@ def test_daily_pnl_saved_for_the_drop_rule(tmp_path: Path) -> None:
     run_day(r, fb, 3)
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["_"].startswith("state:")
-    assert saved["closed_pnl"] == pytest.approx(sum(b.pnl(r.price) for b in r.books))
+    assert saved["closed_pnl"] == pytest.approx(sum(b.closed for b in r.books))
+    assert all(b.qty == 0 and b.cash == 0 for b in r.books)  # today's result moved to closed
 
 
 def test_risk_halt_blocks_every_later_start_until_cleared(tmp_path: Path) -> None:
@@ -223,7 +228,8 @@ def test_auto_start_check_lists_every_problem(tmp_path: Path) -> None:
     (tmp_path / "KILL").write_text("x")
     fb.qty["SPY"] = 0.01
     bad = problems(fb, st, tmp_path / "KILL")
-    assert any("KILL" in b for b in bad) and any("not flat" in b for b in bad)
+    assert any("KILL" in b for b in bad)
+    assert not any("flat" in b for b in bad)  # leftovers no longer block a start: they are sold
     fb.paper = False
     assert "paper account check failed" in problems(fb, st, tmp_path / "KILL")[0]
 
@@ -370,3 +376,127 @@ def test_daily_order_limit_always_leaves_orders_to_sell(tmp_path: Path) -> None:
     assert len(fb.submitted) <= 40
     assert not (tmp_path / "alerts.log").exists() or "not_flat_at_355" not in (
         tmp_path / "alerts.log").read_text()  # every strategy sold by itself before 3:55
+
+
+# ---------- safety sell, no duplicate orders, matching with Alpaca (2026-12-17) ----------
+def held(r: Runner) -> float:
+    return sum(b.qty for b in r.books)
+
+
+def test_on_battery_stop_buying_and_sell_everything(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+    battery = {"on": False}
+    r.power_check = lambda: battery["on"]
+    seen: dict[str, float] = {}
+    buys_while_unsafe = []
+
+    def unplug(t: int) -> None:
+        battery["on"] = ns(3, 10, 30) <= t < ns(3, 11, 0)
+        if t == ns(3, 10, 32):
+            seen["held_2min_after"] = held(r)
+        if ns(3, 10, 31) <= t < ns(3, 11, 5):
+            buys_while_unsafe.extend(o for o in fb.submitted if o.side > 0
+                                     and int(o.client_id.rsplit("-", 1)[1]) == t - S)
+    run_day(r, fb, 3, on_tick=unplug)
+    assert "safety_sell" in (tmp_path / "alerts.log").read_text()
+    assert "battery" in (tmp_path / "alerts.log").read_text()
+    assert seen["held_2min_after"] == 0 and fb.qty.get("SPY", 0) >= 0
+    assert not buys_while_unsafe  # no buying until 5 calm minutes after the charger is back
+    later = [o for o in fb.submitted if o.side > 0 and int(o.client_id.rsplit("-", 1)[1])
+             >= ns(3, 11, 5)]
+    assert later  # buying resumed afterwards
+    assert any(e["kind"] == "safety_over" for e in events(tmp_path))
+
+
+def test_prices_more_than_two_minutes_late_sell_everything(tmp_path: Path) -> None:
+    day3 = session(3, wave)
+    gap = [b for b in day3 if not ns(3, 11, 0) <= b.start_ns < ns(3, 11, 10)]  # 10 bars missing
+    r, fb = make(tmp_path, session(2, wave) + gap)
+    seen = {}
+
+    def watch(t: int) -> None:
+        if t == ns(3, 11, 4):
+            seen["held"] = held(r)
+    run_day(r, fb, 3, on_tick=watch)
+    alerts = (tmp_path / "alerts.log").read_text()
+    assert "safety_sell" in alerts and "late" in alerts
+    assert seen["held"] == 0
+
+
+def test_bot_paused_two_minutes_sells_everything(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+    t = ns(3, 9, 25)
+    fb.now_ns = t
+    r.preflight(t)
+    while t < ns(3, 11, 0):
+        r.tick(t)
+        t += S
+        fb.now_ns = t
+    t += 180 * S  # the computer slept for 3 minutes
+    fb.now_ns = t
+    r.tick(t)
+    for _ in range(5):
+        t += S
+        fb.now_ns = t
+        r.tick(t)
+    alerts = (tmp_path / "alerts.log").read_text()
+    assert "safety_sell" in alerts and "paused" in alerts
+    assert held(r) == 0
+
+
+def test_lost_reply_is_looked_up_never_sent_twice(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+
+    def lose(t: int) -> None:
+        if t == ns(3, 9, 25) + S:
+            fb.lose_reply = 3  # the next three orders arrive, but the answers are lost
+    run_day(r, fb, 3, on_tick=lose)
+    ids = [o.client_id for o in fb.submitted]
+    assert len(ids) == len(set(ids))
+    assert sum(e["kind"] == "order_found" for e in events(tmp_path)) == 3
+    assert "extra_shares" not in (tmp_path / "alerts.log").read_text()
+    assert fb.positions() == {}
+
+
+def test_extra_and_missing_shares_fixed_within_five_minutes(tmp_path: Path) -> None:
+    r, fb = make(tmp_path, session(2, wave) + session(3, wave))
+    seen = {}
+
+    def meddle(t: int) -> None:
+        if t == ns(3, 11, 0):
+            fb.qty["SPY"] = fb.qty.get("SPY", 0.0) + 0.3  # shares no strategy owns
+        if t == ns(3, 11, 6):
+            seen["diff"] = fb.qty.get("SPY", 0.0) - held(r)
+    run_day(r, fb, 3, on_tick=meddle)
+    assert abs(seen["diff"]) < 1e-9
+    assert "extra_shares" in (tmp_path / "alerts.log").read_text()
+
+    r2, fb2 = make(tmp_path / "b", session(2, wave) + session(3, wave))
+    seen2 = {}
+
+    def lose_shares(t: int) -> None:
+        if held(r2) > 0.05 and "done" not in seen2 and not any(b.order for b in r2.books):
+            fb2.qty["SPY"] -= 0.05  # Alpaca has fewer than the books say
+            seen2["done"] = t
+        if "done" in seen2 and t == seen2["done"] + 301 * S:
+            seen2["diff"] = fb2.qty.get("SPY", 0.0) - held(r2)
+    run_day(r2, fb2, 3, on_tick=lose_shares)
+    assert abs(seen2["diff"]) < 1e-9
+    assert "missing_shares" in (tmp_path / "b" / "alerts.log").read_text()
+
+
+def test_restart_mid_day_keeps_each_strategys_holdings(tmp_path: Path) -> None:
+    bars = session(2, wave) + session(3, wave)
+    r, fb = make(tmp_path, bars)
+    run_day(r, fb, 3, until=(11, 0))  # stops without selling, like a crash
+    before = {b.label: (b.qty, b.cash) for b in r.books}
+    assert any(q > 0 for q, _ in before.values())
+    r2 = Runner(make(tmp_path / "x", bars)[0].books, fb, Limits(), Log(tmp_path, "paper"),
+                State.load(tmp_path / "state.json", 50.0), Ledger(tmp_path / "p.sqlite"),
+                kill_path=tmp_path / "KILL")
+    t = ns(3, 11, 1)
+    fb.now_ns = t
+    r2.preflight(t)
+    for b in r2.books:
+        assert (b.qty, b.cash) == pytest.approx(before[b.label])
+    assert not (tmp_path / "alerts.log").exists()  # books and Alpaca match: nothing to fix

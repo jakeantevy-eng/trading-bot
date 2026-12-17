@@ -26,6 +26,12 @@ What it does every second:
   then it cancels all orders and stops.
 Daily-loss or 15%-drop halt -> sell everything and stop until restarted by hand: the halt is
 saved, and every later start (including the automatic one) refuses until --clear-halt is run.
+Safety sell (2026-12-17): on battery, prices more than 2 minutes late, or the bot stalled for
+over 2 minutes (computer asleep) -> no buying, every strategy sells; buying resumes after 5 calm
+minutes. Orders: each has its own id; if Alpaca's answer is lost, the bot asks Alpaca for that id
+before retrying, so an order is never sent twice. At start and every 5 minutes the strategies'
+books are matched with Alpaca's real positions: shares no strategy owns are sold, shares the
+books have but Alpaca doesn't are taken off the books; both raise an alert.
 --auto only trades full days (9:30-4:00); holidays and short days are skipped. It retries the
 check for up to 5 minutes, since the internet can take a moment after the Mac wakes up.
 """
@@ -38,6 +44,7 @@ import json
 import sqlite3
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -48,6 +55,7 @@ import yaml
 
 from trading_bot.data.recorder import Log
 from trading_bot.execution.broker import AlpacaPaperBroker, Bar, Broker, FakeBroker, OrderState
+from trading_bot.ops.power import on_battery
 from trading_bot.risk.manager import Limits, RiskManager
 from trading_bot.strategy.base import NY, BarStrategy, History, SymbolBars
 from trading_bot.strategy.baselines import CoinFlipDay
@@ -70,7 +78,10 @@ FORCE_SELL_MIN = 15 * 60 + 53   # runner sells whatever a strategy still holds
 MUST_BE_FLAT_MIN = 15 * 60 + 55  # anything left: close the whole account, alert
 BAR_DELAY_NS = 3_000_000_000     # wait 3 s after a minute ends before asking for its bar
 POLL_NS = 5_000_000_000
-RECONCILE_NS = 10_000_000_000
+RECONCILE_NS = 300_000_000_000  # match our books with Alpaca's real positions every 5 minutes
+LATE_NS = 120_000_000_000  # prices (or the bot itself) more than 2 minutes behind -> safety sell
+POWER_NS = 30_000_000_000  # how often to ask whether the computer is on battery
+CALM_NS = 300_000_000_000  # after a safety sell, buy again only after 5 calm minutes
 EXIT_SPARE = 5  # daily orders kept for selling: one per strategy plus this many
 
 
@@ -181,6 +192,14 @@ class Runner:
     stopped: str | None = None
     account_limits: Limits | None = None  # None: same as `limits`
     book_start: float = 50.0  # each strategy's own pretend balance
+    power_check: Callable[[], bool] = lambda: False  # live runs use on_battery
+    last_tick_ns: int = 0
+    last_power_ns: int = 0
+    battery: bool = False
+    unsafe_until_ns: int = 0  # safety sell in force until then: no buying, sell everything
+    fix_order: OrderState | None = None  # an order that sells shares no strategy owns
+
+    day: str = ""  # the trading day these holdings belong to
 
     def __post_init__(self) -> None:
         # account-wide limits (paper.account_limits; Jake approved 2026-12-13); a halt lasts
@@ -197,7 +216,8 @@ class Runner:
     def _save_books(self) -> None:
         for b in self.books:
             self.state.books[b.label] = {"closed_pnl": b.closed, "peak": b.peak,
-                                         "halted": b.halted}
+                                         "halted": b.halted, "day": self.day,
+                                         "qty": b.qty, "cash": b.cash}
         self.state.save()
 
     # ---------- start ----------
@@ -210,10 +230,11 @@ class Runner:
         self.log.event("start", account=self.broker.check_paper(),
                        strategies=[b.label for b in self.books])
         self.broker.cancel_all()
-        held = self.broker.positions()
-        if held:
-            raise SystemExit(f"The paper account already holds {held}. A day-trading bot must "
-                             "start flat: run the kill switch first, then start again.")
+        self.day = ny_day(now_ns)
+        for b in self.books:  # holdings saved earlier today (e.g. a restart mid-day)
+            saved = self.state.books.get(b.label, {})
+            if saved.get("day") == self.day:
+                b.qty, b.cash = saved.get("qty", 0.0), saved.get("cash", 0.0)
         equity = self.state.start_equity + self.state.closed_pnl
         if equity <= self.state.peak * (1 - self.risk.limits.max_drawdown_frac):
             raise SystemExit(f"Stopped for good: equity ${equity:.2f} is 15%+ below the peak "
@@ -228,6 +249,7 @@ class Runner:
                 self.log.alert("strategy_sitting_out", strategy=b.label, why=b.halted)
         self._save_books()
         self.warmup(now_ns)
+        self._reconcile(now_ns)  # sells any shares no strategy owns, e.g. left from yesterday
 
     def warmup(self, now_ns: int) -> None:
         """Show the strategies the last few days of bars, exactly as in the simulator."""
@@ -252,10 +274,13 @@ class Runner:
             return False
         m = ny_minute(now_ns)
         day = ny_day(now_ns)
+        paused = now_ns - self.last_tick_ns if self.last_tick_ns else 0
+        self.last_tick_ns = now_ns
         try:
             self._poll_orders(now_ns)
             if now_ns - self.last_poll_ns >= POLL_NS:
                 self._poll_bars(now_ns)
+            self._safety(now_ns, m, paused)
             equity = self._equity()
             if self.risk.on_equity(equity, day):
                 self.state.halted = f"{day}: {self.risk.halted}"  # saved by stop()
@@ -273,7 +298,7 @@ class Runner:
                 return False
             if OPEN_MIN <= m < CLOSE_MIN:
                 self._place_orders(now_ns, day)
-            if now_ns - self.last_reconcile_ns >= RECONCILE_NS:
+            if now_ns - self.last_reconcile_ns >= RECONCILE_NS and OPEN_MIN <= m < CLOSE_MIN:
                 self._reconcile(now_ns)
             if m != self.last_status_min and OPEN_MIN <= m < CLOSE_MIN:
                 self.last_status_min = m
@@ -284,6 +309,34 @@ class Runner:
         except Exception as e:  # noqa: BLE001 - network trouble: log it, retry next second
             self.log.alert("tick_error", error=repr(e))
         return True
+
+    def _safety(self, now_ns: int, m: int, paused: int) -> None:
+        """On battery, prices more than 2 minutes late, or the bot itself stalled for over 2
+        minutes (e.g. the computer slept): stop buying and sell everything. Buying resumes
+        after 5 calm minutes."""
+        if now_ns - self.last_power_ns >= POWER_NS:
+            self.last_power_ns = now_ns
+            self.battery = self.power_check()
+        why = []
+        if self.battery:
+            why.append("computer is on battery")
+        if paused > LATE_NS:
+            why.append(f"bot was paused {paused / 1e9:.0f} s (computer asleep?)")
+        if OPEN_MIN + 3 <= m < CLOSE_MIN:  # from 9:33 a fresh bar should arrive every minute
+            last = self.bars[-1].start_ns + MIN_NS if self.bars else 0
+            if now_ns - last > LATE_NS:
+                why.append(f"prices {(now_ns - last) / 1e9:.0f} s late")
+        if why:
+            if now_ns >= self.unsafe_until_ns:
+                self.log.alert("safety_sell", why=why,
+                               holding={b.label: b.qty for b in self.books if b.qty > 1e-12})
+            self.unsafe_until_ns = now_ns + CALM_NS
+        elif self.unsafe_until_ns and now_ns >= self.unsafe_until_ns:
+            self.unsafe_until_ns = 0
+            self.log.event("safety_over", note="5 calm minutes: buying allowed again")
+        if self.unsafe_until_ns:
+            for b in self.books:
+                b.target = 0.0 if b.qty > 1e-12 else None
 
     def _strategy_limits(self, day: str) -> None:
         """Each strategy's own $50 limits: daily loss $2.50, 15% drop from its own peak."""
@@ -351,6 +404,7 @@ class Runner:
                 self.log.event("fill", strategy=bk.label, qty=o.side * new_qty,
                                price=o.avg_price, held=bk.qty, status=o.status,
                                pretend_balance=round(bk.equity(o.avg_price), 4))
+                self._save_books()  # a restart today picks these holdings up again
             if o.done:
                 self.ledger.update(o)
                 if o.status != "filled":
@@ -377,7 +431,7 @@ class Runner:
                 bk.target = None
                 continue
             q = self.broker.quote(self.symbol)
-            if self.risk.stale(q.ts_ns, now_ns):
+            if self.risk.stale(q.ts_ns, now_ns) and not (want <= 0 and self.unsafe_until_ns):
                 self.log.event("veto", strategy=bk.label, reason="stale quote",
                                age_ms=(now_ns - q.ts_ns) / 1e6)
                 continue
@@ -418,7 +472,10 @@ class Runner:
     def _send(self, bk: Book, side: int, now_ns: int, *, notional: float | None = None,
               qty: float | None = None) -> None:
         cid = f"{bk.label}-{now_ns}"
-        o = self.broker.submit(cid, self.symbol, side, notional=notional, qty=qty)
+        bk.target = None
+        o = self._submit(cid, self.symbol, side, notional=notional, qty=qty)
+        if o is None:
+            return
         self.ledger.save(o, bk.label, now_ns, notional, qty)
         self.log.event("order", strategy=bk.label, side="buy" if side > 0 else "sell",
                        notional=notional, qty=qty, status=o.status, client_id=cid)
@@ -426,14 +483,67 @@ class Runner:
         bk.target = None
         self._poll_orders(now_ns)
 
+    def _submit(self, cid: str, symbol: str, side: int, *, notional: float | None = None,
+                qty: float | None = None) -> OrderState | None:
+        """Send an order once. If the answer is lost (e.g. a timeout), ask Alpaca whether it
+        got the order before trying again, with the same id, so no order is ever doubled."""
+        for attempt in range(2):
+            try:
+                return self.broker.submit(cid, symbol, side, notional=notional, qty=qty)
+            except Exception as e:  # noqa: BLE001 - the order may or may not have arrived
+                self.log.alert("submit_error", client_id=cid, attempt=attempt, error=repr(e))
+            for _ in range(3):
+                try:
+                    found = self.broker.find(cid)
+                except Exception as e:  # noqa: BLE001 - can't tell yet: ask again
+                    self.log.alert("lookup_error", client_id=cid, error=repr(e))
+                    time.sleep(0.5)
+                    continue
+                if found is not None:
+                    self.log.event("order_found", client_id=cid, status=found.status)
+                    return found
+                break  # Alpaca never got it: safe to try again
+            else:
+                return None  # can't tell whether it arrived: don't risk a duplicate
+        return None
+
     def _reconcile(self, now_ns: int) -> None:
+        """Match our strategies' books with Alpaca's real positions. Shares no strategy owns
+        are sold; shares a strategy thinks it has but Alpaca doesn't are taken off its books
+        (counted as sold at the current price). Both raise an alert."""
         self.last_reconcile_ns = now_ns
+        if self.fix_order is not None:
+            self.fix_order = self.broker.order(self.fix_order)
+            if not self.fix_order.done:
+                return
+            self.ledger.update(self.fix_order)
+            self.fix_order = None
         if any(b.order for b in self.books):
             return
         ours = sum(b.qty for b in self.books)
         theirs = self.broker.positions().get(self.symbol, 0.0)
-        if abs(ours - theirs) > 1e-6:
-            self.log.alert("reconcile_mismatch", ours=ours, broker=theirs)
+        extra = theirs - ours
+        if abs(extra) <= 1e-6:
+            return
+        if extra > 0:
+            self.log.alert("extra_shares", symbol=self.symbol, ours=ours, broker=theirs,
+                           action=f"selling {extra:.6f} shares no strategy owns")
+            o = self._submit(f"fix-{now_ns}", self.symbol, -1, qty=extra)
+            if o is not None:
+                self.ledger.save(o, "fix", now_ns, None, extra)
+                self.fix_order = None if o.done else o
+            return
+        missing, price = -extra, self.price
+        self.log.alert("missing_shares", symbol=self.symbol, ours=ours, broker=theirs,
+                       action=f"taking {missing:.6f} shares off the books at ${price:.2f}")
+        for b in sorted(self.books, key=lambda x: -x.qty):
+            take = min(b.qty, missing)
+            if take <= 0:
+                break
+            b.qty -= take
+            b.cash += take * price if not np.isnan(price) else 0.0
+            missing -= take
+        self._save_books()
 
     # ---------- stop ----------
     def stop(self, now_ns: int, why: str, alert: bool = False) -> None:
@@ -456,6 +566,7 @@ class Runner:
             day_pnl = b.pnl(self.price) if self.price == self.price else 0.0
             b.closed += day_pnl
             b.peak = max(b.peak, b.start + b.closed)
+            b.qty, b.cash = 0.0, 0.0  # all sold: today's result is now in `closed`
             books[b.label] = {"day_pnl": round(day_pnl, 4),
                               "pretend_balance": round(b.start + b.closed, 4),
                               "sitting_out": b.halted}
@@ -530,13 +641,14 @@ def load_state(cfg: dict[str, Any], broker: Broker, data_dir: Path) -> State:
 
 
 def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper",
-          kill_path: Path = ROOT / "KILL") -> Runner:
+          kill_path: Path = ROOT / "KILL",
+          power_check: Callable[[], bool] = lambda: False) -> Runner:
     cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
     state = load_state(cfg, broker, data_dir)
     each_lim, acct_lim, each = paper_limits(cfg, state.start_equity)
     return Runner(make_books(cfg, each_lim), broker, each_lim, Log(logs_dir, log_name), state,
                   Ledger(data_dir / "paper.sqlite"), cfg["paper"]["symbol"], kill_path,
-                  account_limits=acct_lim, book_start=each)
+                  account_limits=acct_lim, book_start=each, power_check=power_check)
 
 
 def dry_run(day: str, out_dir: Path) -> Runner:
@@ -572,8 +684,6 @@ def problems(broker: Broker, state: State, kill_path: Path) -> list[str]:
         return [f"paper account check failed: {e!r}"]
     if kill_path.exists():
         out.append("KILL file present")
-    if held := broker.positions():
-        out.append(f"account is not flat: {held}")
     if state.halted:
         out.append(f"halted by a risk limit ({state.halted}); needs --clear-halt by Jake")
     if state.start_equity + state.closed_pnl <= state.peak * 0.85:
@@ -623,7 +733,7 @@ def run_live(lock: IO[str] | None = None) -> None:
               "this one does nothing.", flush=True)
         return
     broker = AlpacaPaperBroker(ROOT)
-    r = build(broker, ROOT / "logs", ROOT / "data")
+    r = build(broker, ROOT / "logs", ROOT / "data", power_check=on_battery)
     now = time.time_ns()
     if ny_minute(now) >= MUST_BE_FLAT_MIN or datetime.now(NY).weekday() >= 5:
         sys.exit("The stock market is closed now. Start this on a weekday before 9:30 AM.")
@@ -667,7 +777,7 @@ def auto(tries: int = 20, wait_s: float = 15.0) -> None:
         Log(ROOT / "logs", "paper").alert("auto_start_refused", problems=bad)
         print(f"{stamp} NOT STARTED: " + "; ".join(bad), flush=True)
         sys.exit(1)
-    print(f"{stamp} Check passed (paper account, flat, no KILL file, no halt). Starting.",
+    print(f"{stamp} Check passed (paper account, no KILL file, no halt). Starting.",
           flush=True)
     run_live(lock)
 
@@ -711,7 +821,8 @@ def main() -> None:
         b = AlpacaPaperBroker(ROOT)
         now = time.time_ns()
         print("Account:", b.check_paper())
-        print("Positions:", b.positions() or "none (good: the bot must start flat)")
+        print("Positions:", b.positions() or "none",
+              "(at start, shares no strategy owns are sold)")
         bars = b.bars("SPY", now - 5 * 24 * 3600 * 10**9, now)
         print(f"SPY 1-minute bars, last 5 days: {len(bars)}")
         q = b.quote("SPY")

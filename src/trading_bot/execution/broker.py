@@ -63,6 +63,7 @@ class Broker(Protocol):
     def submit(self, client_id: str, symbol: str, side: int, *, notional: float | None = None,
                qty: float | None = None) -> OrderState: ...
     def order(self, o: OrderState) -> OrderState: ...
+    def find(self, client_id: str) -> OrderState | None: ...
     def quote(self, symbol: str) -> Quote: ...
     def bars(self, symbol: str, start_ns: int, end_ns: int) -> list[Bar]: ...
     def session(self, day: str) -> tuple[str, str] | None: ...
@@ -141,6 +142,19 @@ class AlpacaPaperBroker:
     def order(self, o: OrderState) -> OrderState:
         return self._state(self.trading.get_order_by_id(o.order_id), o.side)
 
+    def find(self, client_id: str) -> OrderState | None:
+        """The order with our own id, or None if Alpaca never got it (used before a retry)."""
+        from alpaca.common.exceptions import APIError
+
+        try:
+            o: Any = self.trading.get_order_by_client_id(client_id)
+        except APIError as e:
+            if getattr(e, "status_code", None) == 404 or "not found" in str(e).lower():
+                return None
+            raise
+        side = 1 if getattr(o.side, "value", str(o.side)) == "buy" else -1
+        return self._state(o, side)
+
     @staticmethod
     def _state(o: Any, side: int) -> OrderState:
         status = getattr(o.status, "value", str(o.status))
@@ -186,6 +200,7 @@ class FakeBroker:
     closed_all_at: list[int] = field(default_factory=list)
     hours: tuple[str, str] | None = ("09:30", "16:00")  # what session() reports
     balance: float = 100_000.0  # what equity() reports
+    lose_reply: int = 0  # the next N submits reach the broker, but the answer is lost (timeout)
 
     def _check(self) -> None:
         if self.fail_requests:
@@ -226,6 +241,8 @@ class FakeBroker:
     def submit(self, client_id: str, symbol: str, side: int, *, notional: float | None = None,
                qty: float | None = None) -> OrderState:
         self._check()
+        if any(x.client_id == client_id for x in self.submitted):
+            raise ValueError(f"client_order_id must be unique: {client_id}")  # as Alpaca does
         oid = f"fake-{len(self.submitted)}"
         if self.reject_next:
             self.reject_next = False
@@ -236,11 +253,18 @@ class FakeBroker:
             self.qty[symbol] = self.qty.get(symbol, 0.0) + side * q
             o = OrderState(oid, client_id, symbol, side, "filled", q, px)
         self.submitted.append(o)
+        if self.lose_reply:
+            self.lose_reply -= 1
+            raise TimeoutError("pretend read timeout")
         return o
 
     def order(self, o: OrderState) -> OrderState:
         self._check()
         return o
+
+    def find(self, client_id: str) -> OrderState | None:
+        self._check()
+        return next((o for o in self.submitted if o.client_id == client_id), None)
 
     def quote(self, symbol: str) -> Quote:
         self._check()
