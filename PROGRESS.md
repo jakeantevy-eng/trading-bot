@@ -109,7 +109,17 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   in reports/daily/<day>.md (data in reports/daily/results.csv). Skipped: 48 (sim only),
   50/51 (watch-only), 53/56 (not on Alpaca), 59 (no money); multi-day ones wait in Later.
   Not yet in the simulator: shorts, news, options (Part D).
-- Next (Jake's list): Part C, run in the cloud with GitHub Actions; Part D, nightly practice.
+- 2026-12-17 Part C: bot runs in the cloud: public repo github.com/jakeantevy-eng/trading-bot,
+  workflow .github/workflows/paper.yml (shift 1 ~8:50 AM-12:45 PM hands over without selling;
+  shift 2 12:45-3:55 PM + 4:05 ranking). Alpaca PAPER keys in GitHub repo secrets. Books and
+  ledger (data/paper_state.json, data/paper.sqlite) and reports/daily are saved back to the
+  repo after each shift; full logs are kept 30 days on the run page. Cloud test PASSED
+  2026-12-17 17:52 ET (check + practice day 2026-12-16, 134 orders, flat).
+  Mac 8:55 auto-start turned OFF (plist moved to ~/Library/LaunchAgents/disabled/). Don't run
+  the runner on the Mac any more; `git pull` before working here. Commit email is GitHub's
+  private noreply address.
+- Next (Jake's list): watch Fri 2026-12-18 first cloud day; then Part D (nightly practice runs,
+  QuantConnect double-check).
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds
