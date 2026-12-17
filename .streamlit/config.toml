@@ -1,0 +1,19 @@
+# Mac dashboard look (navy). Only reachable from this Mac (localhost).
+[theme]
+base = "dark"
+primaryColor = "#4A90E2"
+backgroundColor = "#0B1F3A"
+secondaryBackgroundColor = "#13294B"
+textColor = "#E8EEF7"
+font = "sans serif"
+
+[server]
+address = "localhost"
+port = 8501
+headless = true  # no first-run questions; the launcher opens the browser
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"  # no "Deploy" button: this app stays on this Mac
