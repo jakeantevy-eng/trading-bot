@@ -225,6 +225,7 @@ class Runner:
     fixes: dict[str, OrderState] = field(default_factory=dict)  # orders for shares no one owns
     day: str = ""  # the trading day these holdings belong to
     results_path: Path | None = None  # where each day's result per strategy is added
+    handoff_min: int | None = None  # cloud shift 1: hand over to shift 2 at this minute
 
     def __post_init__(self) -> None:
         # account-wide limits on top of each strategy's own; a halt lasts until Jake clears it
@@ -366,6 +367,11 @@ class Runner:
                 self.stop(now_ns, f"risk halt: {self.risk.halted}", alert=True)
                 return False
             self._strategy_limits(day)
+            if self.handoff_min is not None and m >= self.handoff_min:
+                if not any(b.order for b in self.books) and not self.fixes:
+                    self.handoff(now_ns)
+                    return False
+                return True  # no new orders; wait for the open ones to finish
             if m >= FORCE_SELL_MIN:
                 for bk in self.books:
                     if bk.qty:
@@ -734,6 +740,15 @@ class Runner:
             self._save_books()
 
     # ---------- stop ----------
+    def handoff(self, now_ns: int) -> None:
+        """End this shift WITHOUT selling: the next shift reads the saved books and Alpaca's
+        real positions and carries on. (Cloud shift 1 -> shift 2 at 12:45 PM.)"""
+        self.stopped = "handoff to the next shift"
+        self._save_books()
+        self.log.event("handoff", books={b.label: {"sym": b.sym, "qty": b.qty,
+                                                   "cash": round(b.cash, 4)}
+                                         for b in self.books if b.qty or b.cash})
+
     def stop(self, now_ns: int, why: str, alert: bool = False) -> None:
         """Cancel all orders and close everything (never hold overnight), then stop."""
         if self.stopped:
@@ -857,20 +872,31 @@ def build(broker: Broker, logs_dir: Path, data_dir: Path, log_name: str = "paper
                   results_path=results_path)
 
 
-def dry_run(day: str, out_dir: Path) -> Runner:
-    """Replay a saved day through the runner with the pretend broker, 1 fake second a tick."""
+def dry_run(day: str, out_dir: Path, download: bool = False) -> Runner:
+    """Replay a past day through the runner with the pretend broker, 1 fake second a tick.
+    Prices: the saved SPY bars, or (download=True) that day's bars and news from Alpaca."""
     from trading_bot.backtest.run_baselines import setup
-    from trading_bot.data.bars import load_bars
 
     costs, _, _, cfg = setup()
     sym = cfg["paper"]["symbol"]
     d = date.fromisoformat(day)
-    df = load_bars("1Min", sym)
-    bars = [Bar(int(r[0].timestamp() * 1e9), r[1], r[2], r[3], r[4], r[5])
-            for r in df.select("ts", "open", "high", "low", "close", "volume").iter_rows()
-            if (d - timedelta(days=7)) <= r[0].astimezone(NY).date() <= d]
     stocks = {x for s in cfg["paper"]["strategies"] for x in s.get("stocks", [])}
-    fb = FakeBroker({sym: bars, **{x: [] for x in stocks - {sym}}}, costs)  # only SPY is saved
+    news: list[tuple[int, tuple[str, ...]]] = []
+    if download:
+        real = AlpacaPaperBroker(ROOT)
+        end = int(datetime(d.year, d.month, d.day, 16, 1, tzinfo=NY).timestamp() * 1e9)
+        got = real.bars_many(sorted(stocks | {sym}), end - 7 * 24 * 3600 * 10**9, end)
+        all_bars = {s: got.get(s, []) for s in stocks | {sym}}
+        news = real.news(sorted(stocks), end - 7 * 3600 * 10**9, end) if stocks else []
+    else:
+        from trading_bot.data.bars import load_bars
+
+        df = load_bars("1Min", sym)
+        bars = [Bar(int(r[0].timestamp() * 1e9), r[1], r[2], r[3], r[4], r[5])
+                for r in df.select("ts", "open", "high", "low", "close", "volume").iter_rows()
+                if (d - timedelta(days=7)) <= r[0].astimezone(NY).date() <= d]
+        all_bars = {sym: bars, **{x: [] for x in stocks - {sym}}}  # only SPY is saved
+    fb = FakeBroker(all_bars, costs, news_items=news)
     r = build(fb, out_dir, out_dir, "paper_dryrun", kill_path=out_dir / "KILL",
               results_path=out_dir / "results.csv")
     start = int(datetime(d.year, d.month, d.day, 9, 25, tzinfo=NY).timestamp() * 1e9)
@@ -934,7 +960,7 @@ def next_start(now: datetime) -> datetime:
 LOCK = ROOT / "data" / "paper_runner.lock"
 
 
-def run_live(lock: IO[str] | None = None) -> None:
+def run_live(lock: IO[str] | None = None, until: int | None = None) -> None:
     lock = lock or single_instance(LOCK)
     if lock is None:
         print(f"{datetime.now(NY):%Y-%m-%d %H:%M} Another paper runner is already running; "
@@ -943,6 +969,7 @@ def run_live(lock: IO[str] | None = None) -> None:
     broker = AlpacaPaperBroker(ROOT)
     r = build(broker, ROOT / "logs", ROOT / "data", power_check=on_battery,
               results_path=RESULTS)
+    r.handoff_min = until
     now = time.time_ns()
     if ny_minute(now) >= MUST_BE_FLAT_MIN or datetime.now(NY).weekday() >= 5:
         sys.exit("The stock market is closed now. Start this on a weekday before 9:30 AM.")
@@ -959,6 +986,8 @@ def run_live(lock: IO[str] | None = None) -> None:
         return
     print(f"Stopped: {r.stopped}", flush=True)
     lock.close()
+    if r.stopped and r.stopped.startswith("handoff"):
+        return
     when = datetime.now(NY).replace(hour=16, minute=5, second=0, microsecond=0)
     while datetime.now(NY) < when:  # the ranking uses SPY's 4:00 PM close
         time.sleep(min(30.0, max(0.5, (when - datetime.now(NY)).total_seconds())))
@@ -994,7 +1023,7 @@ def daily_ranking(broker: Broker, day: str) -> str:
     return out.read_text() + f"\n(saved: {out})"
 
 
-def auto(tries: int = 20, wait_s: float = 15.0) -> None:
+def auto(tries: int = 20, wait_s: float = 15.0, until: int | None = None) -> None:
     """Weekday start: same checks as --check, then run, or explain why not."""
     stamp = f"{datetime.now(NY):%Y-%m-%d %H:%M}"
     lock = single_instance(LOCK)
@@ -1024,7 +1053,7 @@ def auto(tries: int = 20, wait_s: float = 15.0) -> None:
         sys.exit(1)
     print(f"{stamp} Check passed (paper account, no KILL file, no halt). Starting.",
           flush=True)
-    run_live(lock)
+    run_live(lock, until)
 
 
 def main() -> None:
@@ -1039,6 +1068,10 @@ def main() -> None:
                     help="wait until the next weekday 9:00 AM New York, then --auto")
     ap.add_argument("--clear-halt", action="store_true",
                     help="Jake only: allow starts again after a risk halt")
+    ap.add_argument("--until", metavar="HH:MM",
+                    help="with --auto: hand over to the next shift at this time without selling")
+    ap.add_argument("--download", action="store_true",
+                    help="with --dry-run: fetch that day's prices from Alpaca (for the cloud)")
     ap.add_argument("--report", metavar="YYYY-MM-DD",
                     help="show (and save) the daily ranking table for a day")
     a = ap.parse_args()
@@ -1065,7 +1098,11 @@ def main() -> None:
         auto()
         return
     if a.auto:
-        auto()
+        until = None
+        if a.until:
+            hh, mm = a.until.split(":")
+            until = int(hh) * 60 + int(mm)
+        auto(until=until)
         return
     if a.check:
         b = AlpacaPaperBroker(ROOT)
@@ -1101,7 +1138,7 @@ def main() -> None:
         out = ROOT / "logs" / "dryrun"
         for f in ("paper_dryrun.jsonl", "paper.sqlite", "paper_state.json"):
             (out / f).unlink(missing_ok=True)
-        r = dry_run(a.dry_run, out)
+        r = dry_run(a.dry_run, out, download=a.download)
         print(f"Dry run {a.dry_run}: stopped ({r.stopped}). Log: {out / 'paper_dryrun.jsonl'}")
         return
     run_live()

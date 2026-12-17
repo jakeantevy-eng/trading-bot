@@ -528,3 +528,25 @@ def test_restart_mid_day_keeps_each_strategys_holdings(tmp_path: Path) -> None:
     for b in r2.books:
         assert (b.qty, b.cash) == pytest.approx(before[b.label])
     assert not (tmp_path / "alerts.log").exists()  # books and Alpaca match: nothing to fix
+
+
+def test_shift_handoff_keeps_positions_and_next_shift_carries_on(tmp_path: Path) -> None:
+    bars = session(2, wave) + session(3, wave)
+    r, fb = make(tmp_path, bars)
+    r.handoff_min = 12 * 60 + 45
+    end = run_day(r, fb, 3)
+    assert r.stopped == "handoff to the next shift" and ny_minute(end) == 12 * 60 + 45
+    assert not fb.closed_all_at  # nothing sold at the handoff
+    held = {b.label: b.qty for b in r.books}
+    r2 = Runner(make(tmp_path / "x", bars)[0].books, fb, Limits(), Log(tmp_path, "paper"),
+                State.load(tmp_path / "state.json", 50.0), Ledger(tmp_path / "p.sqlite"),
+                kill_path=tmp_path / "KILL")
+    t = ns(3, 12, 47)
+    fb.now_ns = t
+    r2.preflight(t)
+    assert {b.label: b.qty for b in r2.books} == held
+    while r2.tick(t):
+        t += S
+        fb.now_ns = t
+    assert r2.stopped and "3:55" in r2.stopped and fb.positions() == {}
+    assert not (tmp_path / "alerts.log").exists()

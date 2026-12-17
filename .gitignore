@@ -1,5 +1,8 @@
 .env
-/data/
+/data/*
+# the cloud shifts hand the bot's books and order ledger to each other through the repo
+!/data/paper_state.json
+!/data/paper.sqlite
 /logs/
 .venv/
 __pycache__/

@@ -1,0 +1,101 @@
+# Paper trading in the cloud (Alpaca PAPER account, fake money, same-day trades only).
+# Two shifts each weekday, under GitHub's 6-hour limit. Both share one queue, so they never
+# trade at the same time. Times are UTC: each shift has a summer and a winter start time and
+# trading_bot.ops.cloud_shift picks the right one (see that file).
+name: paper trading
+
+on:
+  schedule:
+    - cron: "50 12 * * 1-5"  # shift 1, summer (8:50 AM New York)
+    - cron: "50 13 * * 1-5"  # shift 1, winter (8:50 AM New York)
+    - cron: "30 16 * * 1-5"  # shift 2, summer (12:30 PM New York)
+    - cron: "30 17 * * 1-5"  # shift 2, winter (12:30 PM New York)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test (no orders) / shift1 / shift2"
+        default: test
+        type: choice
+        options: [test, shift1, shift2]
+
+concurrency:
+  group: paper-trading  # one shift at a time; the next one waits
+  cancel-in-progress: false
+
+permissions:
+  contents: write  # to save the books, trades and daily results back to the repo
+
+jobs:
+  shift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+      ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      ALPACA_PAPER: "true"
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+
+      - name: Which shift?
+        id: which
+        run: |
+          case "${{ github.event_name }}:${{ github.event.schedule }}${{ inputs.mode }}" in
+            *"50 1"[23]*|*shift1) echo "shift=1" >> "$GITHUB_OUTPUT" ;;
+            *"30 1"[67]*|*shift2) echo "shift=2" >> "$GITHUB_OUTPUT" ;;
+            *) echo "shift=test" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Should it trade now?
+        id: go
+        if: steps.which.outputs.shift != 'test'
+        run: uv run python -m trading_bot.ops.cloud_shift "${{ steps.which.outputs.shift }}" "${{ github.event.schedule }}"
+
+      - name: Shift 1 (until 12:45 PM, hands over without selling)
+        if: steps.which.outputs.shift == '1' && steps.go.outputs.go == 'true'
+        run: uv run python -m trading_bot.execution.paper_runner --auto --until 12:45
+
+      - name: Shift 2 (until everything is sold by 3:55 PM, then the 4:05 PM ranking)
+        if: steps.which.outputs.shift == '2' && steps.go.outputs.go == 'true'
+        run: uv run python -m trading_bot.execution.paper_runner --auto
+
+      - name: Test (read-only check, then a practice day with a pretend broker; no orders)
+        if: steps.which.outputs.shift == 'test'
+        run: |
+          uv run python -m trading_bot.execution.paper_runner --check | tee check.txt
+          day=$(uv run python -c "import datetime as t;d=t.date.today()-t.timedelta(1);d-=t.timedelta(max(0,d.weekday()-4));print(d)")
+          uv run python -m trading_bot.execution.paper_runner --dry-run "$day" --download
+          { echo "# data: last cloud test $(date '+%Y-%m-%d %H:%M %Z')"; echo; echo '```'; cat check.txt; echo "practice day $day: $(grep -c '"order"' logs/dryrun/paper_dryrun.jsonl) orders"; echo '```'; } > reports/cloud_test.md
+
+      - name: If anything failed, close everything on the paper account
+        if: failure() && steps.which.outputs.shift != 'test'
+        run: uv run python -m trading_bot.ops.killswitch
+
+      - name: Daily ranking and alerts on this page
+        if: always()
+        run: |
+          f="reports/daily/$(date +%F).md"
+          [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY" || true
+          if [ -f logs/alerts.log ]; then { echo '### Alerts'; echo '```'; tail -50 logs/alerts.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Save books, trades and daily results to the repo
+        if: always()
+        run: |
+          git config user.name "paper-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/paper_state.json data/paper.sqlite reports/
+          git diff --cached --quiet && exit 0
+          git commit -m "data: shift ${{ steps.which.outputs.shift }} $(date '+%Y-%m-%d %H:%M')"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1
+
+      - name: Keep the full logs for 30 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ steps.which.outputs.shift }}-${{ github.run_id }}
+          path: logs/
+          retention-days: 30
+          if-no-files-found: ignore
