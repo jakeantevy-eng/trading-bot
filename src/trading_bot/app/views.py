@@ -92,12 +92,13 @@ def short_title(p: R.Product) -> str:
     """A short name for a product, like the mock-up ("Risk check: PASS, 0 issues")."""
     s = p.summary
     if p.role == "rosa":
-        m = re.search(r"found (no|\d+) issue", s)
-        n = "0" if not m or m.group(1) == "no" else m.group(1)
+        m = re.search(r"found (no|\d+) issue|(\d+) things? ", s)
+        n = "0" if not m or m.group(1) == "no" else (m.group(1) or m.group(2))
         return f"Risk check: {s.split(':')[0]}, {n} issue{'' if n == '1' else 's'}"
     if p.role == "quinn":
-        m = re.search(r"best of (\d+) strategies", s)
-        return "Daily ranking" + (f", {m.group(1)} strategies" if m else "") + \
+        m = re.search(r"(?:best of|all) (\d+) strategies|topped (\d+) strategies", s)
+        n = m and (m.group(1) or m.group(2))
+        return "Daily ranking" + (f", {n} strategies" if n else "") + \
             (" (table)" if p.path.suffix == ".csv" else "")
     if p.role == "ava":
         tick = p.path.stem.split("-ava-")[-1] if "-ava-" in p.path.stem else ""
@@ -239,8 +240,8 @@ def rosa_card(items: list[R.Product]) -> dict[str, Any]:
     text = p.path.read_text(errors="replace")
     sec, issues, passed = "", [], []
     for line in text.splitlines():
-        if line.startswith("## "):
-            sec = line[3:].strip().lower()
+        if line.startswith("#"):
+            sec = line.lstrip("#").strip().lower()
         elif line.startswith("- ") and sec.startswith("issues"):
             issues.append(line[2:])
         elif line.startswith("- ") and sec.startswith("checks"):

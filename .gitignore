@@ -22,3 +22,7 @@ __pycache__/
 !/company/reports/*/.gitkeep
 /research_desk/models/*.ods
 /research_desk/**/.~lock.*#
+
+# local voice engines (big downloads, rebuilt by company/voice/setup.sh)
+/.voice-venv/
+/data/voice_cache/

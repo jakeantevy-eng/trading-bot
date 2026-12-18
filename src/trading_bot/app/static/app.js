@@ -27,7 +27,7 @@ function closeModal() { modal.hidden = true; mbody.innerHTML = ""; }
 /* ---------- tiny Markdown (headings, lists, tables, bold, code) ---------- */
 function md(text) {
   const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
-  const lines = String(text || "").split("\n"); let out = [], list = null, table = null;
+  const lines = String(text || "").split("\n"); let out = [], list = null, table = null, fold = false;
   const flush = () => { if (list) { out.push(`</${list}>`); list = null; } if (table) { out.push("</table>"); table = null; } };
   lines.forEach((l, i) => {
     if (/^\s*\|/.test(l)) { if (/^\s*\|[\s\-:|]+\|\s*$/.test(l)) return;
@@ -35,12 +35,14 @@ function md(text) {
       if (!table) { flush(); table = 1; out.push("<table><tr>" + cells.map(c => `<th>${c}</th>`).join("") + "</tr>"); }
       else out.push("<tr>" + cells.map(c => `<td>${c}</td>`).join("") + "</tr>"); return; }
     let m;
+    if (/^##\s+All details\s*$/i.test(l)) { flush(); fold = true; out.push('<details class="fold"><summary>All details</summary>'); return; }
+    if (i === 0 && (m = l.match(/^\*\*(.+)\*\*\s*$/))) { flush(); out.push(`<p class="headline">${inline(m[1])}</p>`); return; }
     if ((m = l.match(/^(#{1,3})\s+(.*)/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); return; }
     if ((m = l.match(/^\s*[-*]\s+(.*)/))) { if (list !== "ul") { flush(); list = "ul"; out.push("<ul>"); } out.push(`<li>${inline(m[1])}</li>`); return; }
     if ((m = l.match(/^\s*\d+\.\s+(.*)/))) { if (list !== "ol") { flush(); list = "ol"; out.push("<ol>"); } out.push(`<li>${inline(m[1])}</li>`); return; }
     flush(); if (l.trim()) out.push(`<p${i === 0 ? ' class="lead"' : ""}>${inline(l)}</p>`);
   });
-  flush(); return `<div class="md">${out.join("")}</div>`;
+  flush(); if (fold) out.push("</details>"); return `<div class="md">${out.join("")}</div>`;
 }
 
 /* ---------- shared pieces (same markup as the mock-up) ---------- */

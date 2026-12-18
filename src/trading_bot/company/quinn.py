@@ -38,33 +38,60 @@ def trade_counts(day: str, path: Path = ROOT / "data" / "paper.sqlite") -> dict[
     return {s: int(n) for s, n in rows}
 
 
-def build(day: str, rows: list[tuple[str, float, float, float]], trades: dict[str, int],
-          spy_day: float | None, spy_week: float | None) -> tuple[str, list[list[str]]]:
-    """(markdown, csv rows). Pure."""
-    table = [["rank", "strategy", "day_pct", "day_usd", "week_pct", "trades", "beat_spy_today"]]
-    if not rows:
-        return ((f"No results were saved for {day} (no trading, or the bot hasn't finished).\n\n"
-                f"# Daily ranking {day}\n"), table)
+def _pct(x: float) -> str:
+    return f"{x:+.2%}"
+
+
+def headline(day: str, rows: list[tuple[str, float, float, float]], spy_day: float | None) -> str:
     best, worst = rows[0], rows[-1]
     beat = sum(p > spy_day for _, p, _, _ in rows) if spy_day is not None else None
-    spy_txt = f"SPY {spy_day:+.2%}" if spy_day is not None else "SPY not available"
-    first = (f"On {day}, the best of {len(rows)} strategies was {best[0]} at {best[1]:+.2%} "
-             f"and the worst was {worst[0]} at {worst[1]:+.2%} ({spy_txt}"
-             + (f"; {beat} beat SPY)." if beat is not None else ")."))
-    lines = [first, "", f"# Daily ranking {day} (paper account, fake money)", "",
-             f"**SPY itself:** {spy_day:+.2%} today" + (f", {spy_week:+.2%} this week"
-                                                         if spy_week is not None else "")
-             if spy_day is not None else "**SPY itself:** price not available", "",
-             "| # | Strategy | Today % | Today $ | Week so far % | Trades | Beat SPY? |",
-             "|---|---|---|---|---|---|---|"]
-    for i, (s, p, w, usd) in enumerate(rows, 1):
-        n = trades.get(s, 0)
-        b = "" if spy_day is None else ("yes" if p > spy_day else "no")
-        lines.append(f"| {i} | {s} | {p:+.2%} | {usd:+,.2f} | {w:+.2%} | {n} | {b} |")
-        table.append([str(i), s, f"{p:.6f}", f"{usd:.2f}", f"{w:.6f}", str(n), b])
-    lines += ["", ("% = the day's profit divided by the strategy's pretend balance (its slice). "
-              "Trades = filled orders. One day is far too few to judge any strategy.")]
-    return "\n".join(lines) + "\n", table
+    if spy_day is not None and beat == 0:
+        return (f"SPY's {_pct(spy_day)} day left all {len(rows)} strategies behind; "
+                f"{best[0]} came closest at {_pct(best[1])}")
+    if worst[1] < 0:
+        return (f"{best[0]} led the pack at {_pct(best[1])} while {worst[0]} took the "
+                f"worst hit at {_pct(worst[1])}")
+    return f"{best[0]} topped {len(rows)} strategies at {_pct(best[1])} and nobody lost money"
+
+
+def build(day: str, rows: list[tuple[str, float, float, float]], trades: dict[str, int],
+          spy_day: float | None, spy_week: float | None) -> tuple[str, list[list[str]]]:
+    """(markdown, csv rows), in the TEAM VOICE style. Pure."""
+    table = [["rank", "strategy", "day_pct", "day_usd", "week_pct", "trades", "beat_spy_today"]]
+    if not rows:
+        return ((f"**No results were saved for {day} yet**\n\nEither the market was closed or the "
+                "bot hasn't finished its day. The ranking appears after 4:05 PM ET.\n\n"
+                "Next: check back after the close.\n"), table)
+    for i, (s, pc, w, usd) in enumerate(rows, 1):
+        b = "" if spy_day is None else ("yes" if pc > spy_day else "no")
+        table.append([str(i), s, f"{pc:.6f}", f"{usd:.2f}", f"{w:.6f}", str(trades.get(s, 0)), b])
+    best, worst = rows[0], rows[-1]
+    total_usd = sum(r[3] for r in rows)
+    n_trades = sum(trades.get(r[0], 0) for r in rows)
+    idle = sum(trades.get(r[0], 0) == 0 for r in rows)
+    beat = sum(pc > spy_day for _, pc, _, _ in rows) if spy_day is not None else None
+    spy_txt = (f"SPY did {_pct(spy_day)} on the day" + (f" and {_pct(spy_week)} for the week"
+               if spy_week is not None else "")) if spy_day is not None else "SPY's move isn't available"
+    p1 = (f"{best[0]} finished first at {_pct(best[1])} ({best[3]:+,.2f} dollars) and {worst[0]} "
+          f"finished last at {_pct(worst[1])}. {spy_txt}"
+          + (f", and {beat} of {len(rows)} strategies beat it." if beat is not None else "."))
+    p2 = (f"All together the bot made {total_usd:+,.2f} dollars from {n_trades} filled orders. "
+          + (f"{idle} strategies never traded and sat in cash, which can't keep up on a big up day. "
+             if idle else "")
+          + "One day is noise, so don't read much into any single name yet.")
+    pick = rows[:3] + rows[-2:] if len(rows) > 5 else rows
+    small = ["| # | Strategy | Today | Trades |", "|---|---|---|---|"] + [
+        f"| {rows.index(r) + 1} | {r[0]} | {_pct(r[1])} | {trades.get(r[0], 0)} |" for r in pick]
+    full = ["| # | Strategy | Today % | Today $ | Week so far % | Trades | Beat SPY? |",
+            "|---|---|---|---|---|---|---|"] + [
+        f"| {t[0]} | {t[1]} | {float(t[2]):+.2%} | {float(t[3]):+,.2f} | {float(t[4]):+.2%} | "
+        f"{t[5]} | {t[6]} |" for t in table[1:]]
+    md = "\n".join([f"**{headline(day, rows, spy_day)}**", "", p1, "", p2, "", *small, "",
+                    ("Next: tomorrow's ranking after 4:05 PM ET. Theo's tests on years of data will "
+                    "say far more than any single day."), "", "## All details", "",
+                    (f"Daily ranking {day}, paper account (fake money). % = the day's profit divided "
+                    "by the strategy's pretend balance."), "", *full]) + "\n"
+    return md, table
 
 
 def main() -> int:

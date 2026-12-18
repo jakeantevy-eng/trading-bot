@@ -21,6 +21,7 @@ def test_every_role_has_a_slash_command_file_with_the_rules() -> None:
     for r in R.ROLES:
         text = (ROOT / ".claude" / "commands" / f"{r.key}.md").read_text()
         assert "paper money only" in text.lower()
+        assert "TEAM VOICE" in text
         assert "plain words" in text.lower()
         assert "company/reports/" in text
 
@@ -100,14 +101,45 @@ def test_rosa_accepts_the_355_close_all() -> None:
 
 
 # ---------------------------------------------------------------- Quinn
-def test_quinn_ranks_with_spy_and_trades() -> None:
+def team_voice_ok(md: str) -> None:
+    """TEAM VOICE: bold headline first, short paragraphs, <= 4 bullets and <= 5 table rows
+    before the details, a "Next:" line, then "## All details"."""
+    main, _, details = md.partition("## All details")
+    lines = main.strip().splitlines()
+    assert lines[0].startswith("**") and lines[0].endswith("**") and len(lines[0]) > 20
+    assert not lines[0].lstrip("*").lower().startswith(("daily ranking", "risk check"))  # not a label
+    assert sum(x.startswith("- ") for x in lines) <= 4
+    assert sum(x.startswith("| ") for x in lines) <= 7          # header + rule + 5 rows
+    assert any(x.startswith("Next:") for x in lines)
+    assert not any(x.startswith("#") for x in lines[1:])         # no headings before details
+    for para in [x for x in main.split("\n\n") if x and x[0].isalpha()]:
+        assert para.count(". ") <= 3, para                         # 1 to 3 sentences
+    assert details.strip()
+    assert "you should" not in md.lower() and " buy " not in md.lower()
+
+
+def test_quinn_ranks_with_spy_and_trades_in_team_voice() -> None:
     rows = [("a", 0.02, 0.03, 20.0), ("b", -0.01, 0.0, -10.0)]
     md, table = quinn_build(DAY, rows, {"a": 4}, 0.005, 0.01)
-    assert md.splitlines()[0].startswith(f"On {DAY}, the best of 2 strategies was a at +2.00%")
-    assert "1 beat SPY" in md.splitlines()[0]
-    assert "| 1 | a | +2.00% | +20.00 | +3.00% | 4 | yes |" in md
+    team_voice_ok(md)
+    assert md.startswith("**a led the pack at +2.00% while b took the worst hit at -1.00%**")
+    assert "1 of 2 strategies beat it" in md
+    assert "| 1 | a | +2.00% | +20.00 | +3.00% | 4 | yes |" in md      # full table in details
     assert table[2][1:] == ["b", "-0.010000", "-10.00", "0.000000", "0", "no"]
-    assert quinn_build(DAY, [], {}, None, None)[0].startswith("No results")
+    assert quinn_build(DAY, [], {}, None, None)[0].startswith("**No results")
+
+
+def test_rosa_report_in_team_voice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from trading_bot.company import rosa
+    monkeypatch.setattr(rosa, "product_path", lambda role, day: tmp_path / f"{day}-{role}.md")
+    ok = rosa.write(DAY, [], ["The bot's books match Alpaca: 3 checked."], [])
+    team_voice_ok(ok.read_text())
+    assert ok.read_text().startswith("**PASS")
+    bad = rosa.write(DAY, ["Possible duplicate: x", "Shift 2 did not run (or failed) in the cloud."],
+                     [], []).read_text()
+    team_voice_ok(bad)
+    assert bad.startswith("**FAIL: 2 things") and "- No duplicate orders: NO" in bad
+    assert "- Both cloud shifts ran: NO" in bad and "### Issues" in bad
 
 
 # ---------------------------------------------------------------- scoreboard and portfolio

@@ -85,7 +85,7 @@ def products(reports: Path = REPORTS) -> list[Product]:
         summary = ""
         if p.suffix == ".md":
             first = p.read_text(errors="replace").split("\n", 1)[0]
-            summary = first.lstrip("# ").strip()
+            summary = first.lstrip("# ").strip().strip("*").strip()
         out.append(Product(p, p.parent.name, role, m.group(1), summary))
     return sorted(out, key=lambda x: (x.day, x.path.stat().st_mtime), reverse=True)
 

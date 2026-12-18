@@ -1,0 +1,14 @@
+# data: daily strategy ranking (paper account, fake money)
+rank,strategy,day_pct,day_usd,week_pct,trades,beat_spy_today
+1,bollinger_day,0.000795,6.62,-0.001345,12,yes
+2,channel_day,0.000000,0.00,0.000426,0,yes
+3,gap_fade_day,0.000000,0.00,0.000000,0,yes
+4,gap_follow_day,0.000000,0.00,0.000000,0,yes
+5,ml_day,0.000000,0.00,0.000000,0,yes
+6,momentum_day,0.000000,0.00,-0.000204,0,yes
+7,orb_day,0.000000,0.00,0.000000,0,yes
+8,vwap_day,0.000000,0.00,-0.000784,0,yes
+9,volume_spike_day,-0.000357,-2.97,-0.000707,7,yes
+10,rsi_day,-0.001699,-14.16,-0.004746,21,yes
+11,ma_cross_day,-0.001797,-14.97,-0.003829,12,yes
+12,coin_flip_day,-0.003240,-27.00,-0.007851,16,yes

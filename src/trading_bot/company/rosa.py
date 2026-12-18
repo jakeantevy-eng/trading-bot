@@ -244,18 +244,58 @@ def review(day: str, ledger: list[Order], alpaca: list[Order], results: list[dic
     return issues, ok, notes
 
 
+CHECKS = [
+    ("books", "The bot's books match Alpaca's paper fills",
+     ("Alpaca", "Shares differ", "didn't make", "books")),
+    ("dups", "No duplicate orders", ("duplicate",)),
+    ("limits", "No limit or daily-loss breach, everything sold by 3:55",
+     ("limit", "lost", "down", "Still holding", "No saved result", "orders:")),
+    ("shifts", "Both cloud shifts ran", ("Shift",)),
+]
+
+
+def checklist(day: str, issues: list[str], notes: list[str]) -> list[str]:
+    """Rosa's 4 checks as short lines (a real checklist, so bullets are fine)."""
+    out = []
+    for key, label, words in CHECKS:
+        bad = [i for i in issues if any(w in i for w in words)]
+        if key == "shifts" and day < CLOUD_START:
+            out.append(f"- {label}: not yet (the bot ran on the Mac that day)")
+        elif key == "shifts" and not bad and any("Couldn't read the cloud" in n for n in notes):
+            out.append(f"- {label}: couldn't check")
+        else:
+            out.append(f"- {label}: {'yes' if not bad else 'NO'}")
+    return out
+
+
 def write(day: str, issues: list[str], ok: list[str], notes: list[str]) -> Path:
+    """Rosa's risk check in the TEAM VOICE style. First line starts with PASS or FAIL."""
     verdict = "PASS" if not issues else "FAIL"
-    first = (f"{verdict}: Rosa's risk check for {day} found no issues." if not issues else
-             f"{verdict}: Rosa's risk check for {day} found {len(issues)} issue"
-             f"{'s' if len(issues) != 1 else ''}.")
-    lines = [first, "", f"# Risk check {day}: {verdict}", "",
-             "Paper account (fake money). Read-only: Rosa only reports, she changes nothing.", ""]
+    n = len(issues)
+    if not issues:
+        head = f"PASS: nothing broke on {day}, and the books match Alpaca to the share"
+        body = [("Relax, everything's fine. Every filled order the bot recorded is at Alpaca with "
+                 "the same number of shares, nothing was sent twice, and no strategy came close to "
+                 "its 5% daily loss limit."),
+                ("That's the plumbing, not the performance. A clean check says the bot did what it "
+                 "meant to do, not that it made money.")]
+    else:
+        head = f"FAIL: {n} thing{'s' if n != 1 else ''} on {day} need{'' if n != 1 else 's'} a look"
+        body = [("Stop, this matters. " + issues[0]),
+                (f"{n - 1} more under All details. " if n > 1 else "")
+                + "Nothing gets fixed automatically: you decide what happens next."]
+    paras = [y for x in body if x for y in (x, "")]
+    lines = [f"**{head}**", "", *paras, *checklist(day, issues, notes), "",
+             "Next: " + ("tomorrow's check after 4:05 PM ET." if not issues else
+                         "tell Claude in Terminal which issue to look into first."),
+             "", "## All details", "",
+             (f"Risk check {day}: {verdict}. Paper account (fake money). Read-only: Rosa only "
+             "reports, she changes nothing."), ""]
     if issues:
-        lines += ["## Issues", *[f"- {x}" for x in issues], ""]
-    lines += ["## Checks that passed", *([f"- {x}" for x in ok] or ["- none"]), ""]
+        lines += ["### Issues", *[f"- {x}" for x in issues], ""]
+    lines += ["### Checks that passed", *([f"- {x}" for x in ok] or ["- none"]), ""]
     if notes:
-        lines += ["## Notes", *[f"- {x}" for x in notes], ""]
+        lines += ["### Notes", *[f"- {x}" for x in notes], ""]
     out = product_path("rosa", day)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines))

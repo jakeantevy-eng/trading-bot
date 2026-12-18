@@ -178,3 +178,7 @@ select,input.f{font:inherit;font-size:14px;border:1px solid var(--line);border-r
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .av:not(.s){background:#22397a}}
 .bub.bot{white-space:normal}.bub.bot .md{font-size:14px}.bub.bot .md p{margin:0 0 6px}.bub.bot .md p:last-child{margin:0}
 .bub.bot .md ul,.bub.bot .md ol{margin:4px 0 6px;padding-left:18px}.bub.bot code{font-size:12px;padding:1px 5px;white-space:normal;overflow-wrap:anywhere}
+.md .headline{font-size:19px;font-weight:800;line-height:1.3;margin:2px 0 10px}
+.bub.bot .md .headline{font-size:15px;margin:0 0 6px}
+.md table{background:var(--soft);border-radius:10px;overflow:hidden}.md th{background:var(--goldbg);color:var(--goldtx)}
+.md details.fold{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.md details.fold summary{cursor:pointer;font-weight:600;color:var(--mute)}
