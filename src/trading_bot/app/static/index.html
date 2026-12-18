@@ -15,26 +15,28 @@
   <nav id="nav">
    <div class="sec">Company</div>
    <button data-p="fund"><i data-lucide="layout-dashboard"></i><span>Fund overview</span><em class="ct" id="ct-hq"></em></button>
-   <button data-p="chat"><i data-lucide="messages-square"></i><span>Messages</span><em class="ct" id="ct-chat"></em></button>
-   <button data-p="pipe"><i data-lucide="git-commit-horizontal"></i><span>Research pipeline</span><em class="ct" id="ct-pipe"></em></button>
+   <button data-p="chat"><i data-lucide="messages-square"></i><span>Messages</span><em class="ct" id="ct-chat"></em><i class="ndot" id="dot-chat" hidden></i></button>
+   <button data-p="pipe"><i data-lucide="git-commit-horizontal"></i><span>Research pipeline</span><em class="ct" id="ct-pipe"></em><i class="ndot" id="dot-pipe" hidden></i></button>
    <div class="sec">Desks</div>
    <button data-p="portfolio"><i data-lucide="pie-chart"></i><span>Portfolio</span></button>
    <button data-p="research"><i data-lucide="file-search"></i><span>Research</span></button>
-   <button data-p="pitch"><i data-lucide="presentation"></i><span>Pitch room</span></button>
+   <button data-p="pitch"><i data-lucide="presentation"></i><span>Pitch room</span><i class="ndot" id="dot-pitch" hidden></i></button>
    <button data-p="swift"><i data-lucide="zap"></i><span>Bot lab</span><em class="ct" id="ct-swift"></em></button>
    <div class="sec">Work</div>
    <button data-p="team"><i data-lucide="users"></i><span>Team</span></button>
    <button data-p="lib"><i data-lucide="folder-open"></i><span>Library</span></button>
    <button data-p="learn"><i data-lucide="graduation-cap"></i><span>Learn</span></button>
   </nav>
-  <div class="foot"><span class="live" id="cloud-dot"></span><span id="cloud-text">Paper account</span><button class="btn sm upbtn" data-act="update"><i data-lucide="download"></i><span>Check for updates</span></button></div>
+  <div class="foot"><span class="live" id="cloud-dot"></span><span id="cloud-text">Paper account</span><button class="btn sm upbtn" data-act="update"><i data-lucide="download"></i><span>Check for updates</span></button><button class="btn sm upbtn" data-act="settings"><i data-lucide="settings"></i><span>Settings</span></button></div>
  </aside>
  <main>
+  <div id="abanner"></div>
   <div id="banner"></div>
   <div id="main"><div class="loading">Loading…</div></div>
  </main>
 </div>
 <div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x btn" data-act="close" aria-label="Close"><i data-lucide="x"></i></button><div id="modal-body"></div></div></div>
+<div class="apanel" id="apanel" hidden></div>
 <div class="toast" id="toast"></div>
 <script src="/static/lucide.min.js"></script>
 <script src="/static/app.js"></script>

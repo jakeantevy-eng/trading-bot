@@ -333,19 +333,13 @@ def decide(pid: str, choice: str, size_pct: float | None, reason: str,
         pct = m["size"]["pct"] if choice == "approve" else float(size_pct or 0)
         cap = 0.03 if m["cap_class"] == "small" else 0.05
         pct = max(0.0, min(pct, cap, m["size"].get("room", cap)))
-        lots = fund.read_portfolio()
-        prices = prices or {}
-        spy = prices.get("SPY") or m.get("spy_price")
-        if not spy:
-            raise ValueError("no SPY price")
-        lots, eff = fund.apply_add(lots, p["ticker"], pct, prices.get(p["ticker"], m["price"]),
-                                   spy, p["date"], today)
-        fund.write_portfolio(lots)
+        eff = fund.next_weekday(max(date.fromisoformat(p["date"]), today)).isoformat()
+        fund.add_pending(p["ticker"], pct, today.isoformat(), eff, m["price"], pid)
         fund.log_decision(today.isoformat(), p["ticker"], "add", reason, pct, eff,
                           p.get("analyst", "mia"))
         res.update(effective=eff, size_pct=pct,
-                   text=f"Logged: add {p['ticker']} at {pct:.1%}, paid for from the SPY core. "
-                        f"Cooling-off rule: it goes in on {eff}.")
+                   text=f"Logged: add {p['ticker']} at {pct:.1%}. After the cooling-off day "
+                        f"({eff}) the app asks you to confirm; nothing goes in until you do.")
     else:
         fund.log_decision(today.isoformat(), p["ticker"], action, reason, None, "",
                           p.get("analyst", "mia"))

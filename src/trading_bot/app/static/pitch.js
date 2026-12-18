@@ -271,7 +271,7 @@ async function startRoom(){const b=await load('/static/room.mp3');if(!b||room)re
 let paused=false;const wait=ms=>new Promise(r=>{let left=ms;const t=setInterval(()=>{if(!paused)left-=100;if(left<=0){clearInterval(t);r()}},100)});
 function setPause(v){paused=v;const b=$('pausebtn');b.textContent=v?'▶ Resume':'⏸ Pause';b.setAttribute('aria-pressed',v);$('pausechip').hidden=!v;try{if(actx)v?actx.suspend():actx.resume()}catch(e){}}
 function togglePause(){if(!$('startov').hidden)return startPitch();setPause(!paused)}
-function startPitch(){$('startov').hidden=true;$('pausebtn').disabled=false;setPause(false);show(0)}
+function startPitch(){fetch('/api/pitch/watched',{method:'POST',headers:{'X-SS-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify({id:PID})}).catch(()=>{});$('startov').hidden=true;$('pausebtn').disabled=false;setPause(false);show(0)}
 async function play(file,txt,my){if(!sound||!file||!actx){await wait(Math.min(9000,txt.length*55+700));return}
  const b=await load(file);if(my!=tok)return;if(!b){await wait(txt.length*55);return}
  return new Promise(res=>{const src=actx.createBufferSource();src.buffer=b;src.connect(gainV);cur=src;aud.paused=false;src.onended=()=>{aud.paused=true;res()};src.start()})}

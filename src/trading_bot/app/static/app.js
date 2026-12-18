@@ -46,6 +46,7 @@ function md(text) {
 }
 
 /* ---------- shared pieces (same markup as the mock-up) ---------- */
+let alertsData = {alerts: [], unread: 0, banner: null, dots: {}, watched: []};
 let shell = {}, lastLoad = Date.now(), page = "hq", thread = "g-hq", swiftTab = "today", swiftSort = {k: "rank", d: 1}, rankDay = null;
 const kpi = (lab, ic, c, val, dl, dc, sm) => `<div class="card kpi c3"><div class="lab"><span class="ic ${c}">${I(ic)}</span>${esc(lab)}</div><div class="val ${sm ? "sm" : ""}">${val}</div><div class="dl ${dc || ""}">${esc(dl || "")}</div></div>`;
 function top(t, s, extra = "") {
@@ -54,6 +55,7 @@ function top(t, s, extra = "") {
   <span class="upd">${I("refresh-cw", 13)}Updated ${ago < 1 ? "just now" : ago + " min ago"}</span>
   <span class="chip paper">${I("shield", 14)}Paper money only</span>
   <span class="chip ${shell.market === "Market open" ? "open" : ""}">${I("clock", 14)}${esc(shell.market || "")} · ${esc(shell.time || "")}</span>${extra}
+  <button class="btn bell" data-act="bell" title="Alerts" aria-label="Alerts">${I("bell", 16)}${alertsData.unread ? `<span class="bb">${alertsData.unread}</span>` : ""}</button>
   <button class="btn" data-act="refresh" title="Refresh now">${I("rotate-cw", 15)}Refresh</button></div></div>`;
 }
 const card = (cl, ic, icc, title, sub, body) => `<div class="card ${cl}"><div class="hd"><span class="ic ${icc}">${I(ic)}</span><h2>${esc(title)}</h2><span class="sub">${sub || ""}</span></div>${body}</div>`;
@@ -234,6 +236,36 @@ pages.learn = async () => {
   </div>`;
 };
 
+
+/* ---------- in-app alerts: bell, panel, banner, sidebar dots ---------- */
+const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? m + "m ago" : m < 1440 ? Math.round(m / 60) + "h ago" : Math.round(m / 1440) + "d ago"; };
+const BTN = {pitch: "Open pitch room", risk: "Open portfolio", confirm: "Review and confirm"};
+async function loadAlerts(d) {
+  alertsData = d || await api("/api/alerts"); if (alertsData.error) return;
+  document.querySelectorAll(".bell").forEach(b => { const n = alertsData.unread; let s = b.querySelector(".bb"); if (!n) { if (s) s.remove(); return; } if (!s) { s = document.createElement("span"); s.className = "bb"; b.append(s); } s.textContent = n; });
+  for (const p of ["chat", "pipe", "pitch"]) { const e = $("#dot-" + p); if (e) e.hidden = !alertsData.dots[p] || page === p; }
+  const a = alertsData.banner, box = $("#abanner");
+  const html = a ? `<div class="abanner" id="abanner-in"><span class="ic">${I(a.icon, 18)}</span><div><b>${esc(a.title)}</b><small>${esc(a.text)}</small></div><button class="btn go" data-act="alink" data-id="${esc(a.id)}" data-link="${esc(a.link)}">${esc(BTN[a.type] || "Open")}</button><button class="btn x" data-act="adismiss" data-id="${esc(a.id)}" aria-label="Close">${I("x", 15)}</button></div>` : "";
+  box.innerHTML = html; icons();
+  if (!$("#apanel").hidden) renderPanel();
+}
+function renderPanel() {
+  const L = alertsData.alerts;
+  $("#apanel").innerHTML = `<div class="ah">${I("bell", 16)}<b>Alerts</b><small style="color:var(--mute)">${alertsData.unread} unread</small><button class="btn sm" data-act="aallread">${I("check-check", 14)}Mark all as read</button></div>` +
+    (L.length ? L.map(a => `<button class="al ${a.read ? "" : "unread"}" data-act="alink" data-id="${esc(a.id)}" data-link="${esc(a.link)}"><span class="ic ${a.big ? "g" : ""}">${I(a.icon, 16)}</span><span><b>${esc(a.title)}</b><small>${esc(a.text)}</small></span><time>${ago(a.time)}</time></button>`).join("") : `<p class="empty" style="padding:12px">No alerts yet. When something's ready, it shows up here.</p>`);
+  icons();
+}
+function goLink(link) {
+  const [where, a, b] = link.split(":");
+  if (where === "pitch") { roomId = a || roomId; show("pitch"); }
+  else if (where === "pipe") { pipeWeek = a || null; pipeStep = null; pipeKey = b || null; show("pipe"); }
+  else if (where === "chat") { thread = a || thread; show("chat"); }
+  else if (where === "portfolio") show("portfolio");
+  else if (where === "research") show("research");
+  else show("fund");
+}
+let pipeKey = null;
+
 /* ---------- FUND PIVOT + PITCH ROOM pages ---------- */
 pages.fund = async () => {
   const d = await api("/api/fund"); if (d.error) return errBox(d.error);
@@ -257,11 +289,13 @@ pages.fund = async () => {
 };
 pages.portfolio = async () => {
   const d = await api("/api/portfolio"); if (d.error) return errBox(d.error);
+  const pend = (await api("/api/fund/pending")).pending || [], today = new Date().toISOString().slice(0, 10);
   const g = d.gauges.map(x => { const bad = x.kind === "max" ? x.value > x.limit + 1e-9 : x.value < x.limit - 1e-9, scale = Math.max(x.limit * 1.5, x.value, 0.01);
     return `<div class="gauge"><span>${esc(x.name)}</span><span class="bar"><i class="${bad ? "warn" : ""}" style="width:${Math.min(100, x.value / scale * 100)}%"></i><em style="left:${x.limit / scale * 100}%" title="limit"></em></span><b>${pct(x.value, 1).replace("+", "")}</b></div>`; }).join("");
   const sec = Object.entries(d.sectors);
   const mine = d.mine;
   main.innerHTML = top("Portfolio", "The paper model portfolio: records, not trades") + `<div class="grid">
+  ${pend.length ? card("c12", "calendar-check", "g", "Waiting to go in", "nothing is bought until you press Confirm", `<table class="tbl"><tbody>${pend.map(p => `<tr><td><b>${esc(p.ticker)}</b></td><td>${(p.size_pct * 100).toFixed(1)}% chosen ${esc(p.date)}</td><td>${p.effective <= today ? '<span class="tag u">cooling-off day over</span>' : `<span class="tag n">can go in ${esc(p.effective)}</span>`}</td><td class="r">${p.effective <= today ? `<button class="btn sm pri" data-act="confirm" data-t="${esc(p.ticker)}">${I("check", 14)}Confirm</button>` : ""}</td></tr>`).join("")}</tbody></table>`) : ""}
   ${card("c8", "table", "", "Holdings", money(d.value, 0), `<div class="scroll"><table class="tbl"><thead><tr><th>Ticker</th><th class="r">Weight</th><th class="r">Value</th><th class="r">Return</th><th class="r">Contribution</th><th>Sector</th></tr></thead><tbody>${d.rows.map(r => `<tr><td><b>${esc(r.ticker)}</b></td><td class="r">${pct(r.weight, 1).replace("+", "")}</td><td class="r">${money(r.value, 0)}</td><td class="r ${cls(r.return)}">${pct(r.return)}</td><td class="r ${cls(r.contribution)}">${r.contribution == null ? "–" : pct(r.contribution)}</td><td>${esc(r.sector)}</td></tr>`).join("")}</tbody></table></div>`)}
   ${card("c4", "gauge", "g", "Mandate limits", "black line = the limit", g + `<div class="checks">${d.checks.map(c => `<div class="${c.ok ? "" : "bad"}">${I(c.ok ? "check" : "x", 16)}${esc(c.rule)}: ${esc(c.detail)}</div>`).join("")}</div>`)}
   ${card("c6", "pie-chart", "", "Sectors of the stocks we picked", "", sec.length ? sec.map(([k, v]) => `<div class="gauge"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.min(100, v / 0.25 * 100)}%"></i></span><b>${pct(v, 1).replace("+", "")}</b></div>`).join("") + `<p class="note">${esc(d.sector_note)} Max 25% per sector.</p>` : `<p class="empty">No stocks yet: everything is in the SPY core, which spreads across all 11 sectors.</p>`)}
@@ -285,6 +319,7 @@ pages.pipe = async () => {
   const d = await api("/api/pipeline" + (pipeWeek ? "?week=" + pipeWeek : "")); if (d.error) return errBox(d.error);
   if (!d.week) { main.innerHTML = top("Research pipeline", "No research week yet") + `<p class="empty">Press "Start next research now" on the Research page.</p>`; return; }
   const st = d.status, steps = st.steps;
+  if (pipeKey) { const k = steps.findIndex(s => s.key === pipeKey); if (k >= 0) pipeStep = k; pipeKey = null; }
   if (pipeStep == null) { const k = steps.findIndex(s => s.status !== "done"); pipeStep = k < 0 ? steps.length - 1 : k; }
   const lab = s => s.status === "done" ? "Done" : s.status === "working" ? s.pct + "%, working" : s.status === "failed" ? "Failed: retrying next run" : "Not started";
   const s = steps[pipeStep];
@@ -302,7 +337,12 @@ pages.pipe = async () => {
 };
 let roomId = "sample-KGS";
 pages.pitch = async () => {
-  main.innerHTML = `<iframe class="roomf" title="Pitch room" src="/pitchroom?id=${encodeURIComponent(roomId)}" allow="autoplay"></iframe>`;
+  const d = await api("/api/research"); const al = await api("/api/alerts");
+  const watched = new Set(al.watched || []), real = (d.pitches || []).filter(p => !p.sample);
+  const fresh = real.find(p => !watched.has(p.id) && !p.problems);
+  main.innerHTML = top("Pitch room", "Mia pitches at the board, the team questions her, you decide") + (fresh ? `<div class="card newpitch" style="margin-bottom:14px"><span class="ic">${I("presentation", 20)}</span><div><b>New pitch ready: ${esc(fresh.company)} (${esc(fresh.ticker)})</b><small style="color:var(--mute);display:block">${esc(fresh.date)} · ${esc(fresh.rating || "")} · not watched yet</small></div><button class="btn pri" style="margin-left:auto" data-act="room" data-id="${esc(fresh.id)}">${I("play", 15)}Watch it now</button></div>` : "") +
+    `<iframe class="roomf" title="Pitch room" src="/pitchroom?id=${encodeURIComponent(roomId)}" allow="autoplay"></iframe>
+    <div class="card" style="margin-top:14px"><div class="hd"><span class="ic">${I("history")}</span><h2>All pitches</h2></div><table class="tbl"><tbody>${d.pitches.map(p => `<tr><td><b>${esc(p.ticker)}</b> ${esc(p.company)}${p.sample ? ' <span class="tag g">sample</span>' : ""}</td><td>${esc(p.date)}</td><td>${esc(p.rating || "")}</td><td>${watched.has(p.id) ? '<span class="tag u">watched</span>' : '<span class="tag n">not watched</span>'}</td><td class="r"><button class="btn sm ${p.id === roomId ? "pri" : ""}" data-act="room" data-id="${esc(p.id)}">${I("play", 14)}${p.id === roomId ? "Showing" : "Open"}</button></td></tr>`).join("")}</tbody></table></div>`;
 };
 
 /* ---------- Messages ---------- */
@@ -421,12 +461,14 @@ async function show(p, keep) {
   busy = true;
   try { await pages[p](); } catch (e) { errBox(String(e)); }
   busy = false; lastLoad = Date.now(); icons();
+  if (["chat", "pipe", "pitch"].includes(p)) loadAlerts(await api("/api/alerts/opened", {page: p})); else loadAlerts(alertsData);
 }
 async function reload() {
   if (shell.restart_needed) { await api("/api/restart", {}); toast("Reopening with the new version…"); return; }
   location.reload();
 }
 document.addEventListener("click", async e => {
+  if (!e.target.closest("#apanel") && !e.target.closest(".bell")) $("#apanel").hidden = true;
   const nav = e.target.closest("#nav button"); if (nav) { show(nav.dataset.p); return; }
   const el = e.target.closest("[data-act]"); if (!el) { if (e.target === modal) closeModal(); return; }
   const a = el.dataset.act;
@@ -454,6 +496,14 @@ document.addEventListener("click", async e => {
   else if (a === "gdel") { if (!confirm("Delete this group? Its messages stay saved on this Mac.")) return; await api("/api/chat/group", {id: el.dataset.id, delete: true}); closeModal(); thread = "g-hq"; show("chat"); }
   else if (a === "week") { const d = pages.learn.data, n = +el.dataset.n; const done = d.weeks.filter(w => w.done).map(w => w.n); const next = done.includes(n) ? done.filter(x => x !== n) : done.concat(n); await api("/api/learning", {weeks_done: next}); show("learn", true); }
   else if (a === "update") checkUpdate();
+  else if (a === "bell") { const p = $("#apanel"); p.hidden = !p.hidden; if (!p.hidden) renderPanel(); }
+  else if (a === "aallread") loadAlerts(await api("/api/alerts/read", {}));
+  else if (a === "alink") { $("#apanel").hidden = true; await api("/api/alerts/read", {ids: [el.dataset.id]}); await api("/api/alerts/dismiss", {id: el.dataset.id}); goLink(el.dataset.link); loadAlerts(); }
+  else if (a === "adismiss") loadAlerts(await api("/api/alerts/dismiss", {id: el.dataset.id}));
+  else if (a === "settings") openModal(`<h2>Settings</h2><p class="empty">Swift &amp; Steady keeps everything on this Mac. Alerts show only inside the app: no pop-ups, sounds or emails.</p><details style="margin-top:14px"><summary style="cursor:pointer;color:var(--mute)">Testing</summary><div class="row2" style="margin-top:10px"><button class="btn" data-act="atest">${I("bell-plus", 15)}Send test alerts</button><button class="btn" data-act="aclear">${I("trash-2", 15)}Clear test alerts</button></div></details>`);
+  else if (a === "atest") { const r = await api("/api/alerts/test", {}); closeModal(); loadAlerts(r); toast(`${r.added} test alerts sent`); }
+  else if (a === "aclear") { const r = await api("/api/alerts/cleartest", {}); closeModal(); loadAlerts(r); toast(`${r.removed} test alerts cleared`); }
+  else if (a === "confirm") { const r = await api("/api/fund/confirm", {ticker: el.dataset.t}); toast(r.error || r.text); if (!r.error) show("portfolio", true); }
   else if (a === "room") { roomId = el.dataset.id; show("pitch"); }
   else if (a === "pstep") { pipeStep = +el.dataset.k; show("pipe", true); }
   else if (a === "pweek") { pipeWeek = el.dataset.w; pipeStep = null; show("pipe"); }
@@ -478,6 +528,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.metaKey && e.key.toLowerCase() === "r") { e.preventDefault(); reload(); }
 });
+setInterval(() => loadAlerts(), 60000);
 setInterval(async () => { await loadShell(); if (!busy && modal.hidden && page !== "chat" && page !== "pitch") show(page, true); }, 60000);
 setInterval(() => { const u = document.querySelector(".upd"); if (u) { const m = Math.round((Date.now() - lastLoad) / 60000); u.lastChild.textContent = "Updated " + (m < 1 ? "just now" : m + " min ago"); } }, 15000);
 async function checkUpdate() {
@@ -487,5 +538,5 @@ async function checkUpdate() {
   await loadShell(); toast(r.text);
 }
 window.ssReload = reload; window.ssUpdate = checkUpdate;
-(async () => { await loadShell(); webV = shell.version_web; show("fund"); })();
+(async () => { await loadShell(); await loadAlerts(); webV = shell.version_web; show("fund"); })();
 })();

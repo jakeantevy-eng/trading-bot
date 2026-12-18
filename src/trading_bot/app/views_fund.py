@@ -173,7 +173,8 @@ def weeks() -> list[dict[str, Any]]:
     for d in sorted(PIPE.glob("*/"), reverse=True):
         f = d / "status.json"
         st = json.loads(f.read_text()) if f.exists() else blank_status(d.name)
-        out.append({"week": d.name, "status": st, "path": str(d.relative_to(views.ROOT))})
+        rel = d.relative_to(views.ROOT) if d.is_relative_to(views.ROOT) else d
+        out.append({"week": d.name, "status": st, "path": str(rel)})
     return out
 
 

@@ -138,6 +138,8 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   paper model portfolio 100% SPY, roles/titles/groups/rhythm, Comps tab, deck + portfolio summary)
   and PITCH ROOM (niche screen, pitch rules, 3D room in the app with voices, questions, mic,
   decisions; private repo jakeantevy-eng/swift-steady-research with the research-week workflow).
+- 2026-12-18 IN-APP ALERTS: bell, banner, sidebar dots, Pitch room watched list, Confirm after
+  the cooling-off day; macOS notifications removed. Store: company/private/alerts.json.
 - Open: Jake adds CLAUDE_CODE_OAUTH_TOKEN to the research repo (claude setup-token) so the
   research week can run; Jake allows the mic (and Documents access) for Swift & Steady; Jake
   picks the first niche company (Mia's list in the Research chat); Part D (practice runs) still

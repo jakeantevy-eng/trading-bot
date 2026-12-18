@@ -1,5 +1,5 @@
 """Keeps the Mac and the private research repo in step (runs every 15 minutes while the app is
-open, and once when it opens):
+open, every 10 minutes, and once when it opens):
 
 1. git pull --ff-only the research repo (the GitHub research week's newest work);
 2. post new progress notes (research/pipeline/<week>/notes.jsonl) in the Research chat, with a
@@ -51,7 +51,6 @@ def import_notes(state: dict[str, Any], notify: Any) -> int:
             who = x.get("who", "mia") if x.get("who") in chat.NAMES else "mia"
             chat.post("g-research", who, str(x.get("text", ""))[:2000],
                       [p for p in x.get("files", []) if isinstance(p, str)])
-            notify("Swift & Steady", f"{chat.NAMES[who]}: {str(x.get('text', ''))[:80]}")
             n += 1
         state["notes"][f.parent.name] = len(lines)
     return n
@@ -74,7 +73,8 @@ def run_once(notify: Any = None) -> dict[str, Any]:
     from trading_bot.app.daily_posts import notify as mac_notify
     notify = notify or mac_notify
     if not (RESEARCH / ".git").exists():
-        return {"ok": False, "text": "research repo not set up"}
+        from trading_bot.app import alerts
+        return {"ok": False, "text": "research repo not set up", "alerts": alerts.scan()}
     with _lock:
         out: dict[str, Any] = {"ok": True}
         st = git("status", "--porcelain")
@@ -98,6 +98,11 @@ def run_once(notify: Any = None) -> dict[str, Any]:
                 git("commit", "-q", "-m", f"mac: price snapshot {now:%Y-%m-%d}")
             except (subprocess.SubprocessError, OSError) as e:
                 out["prices"] = f"skipped: {type(e).__name__}"
+        from trading_bot.app import alerts
+        try:
+            out["alerts"] = alerts.scan()
+        except Exception as e:  # noqa: BLE001 - never take the app down; try next time
+            out["alerts"] = f"skipped: {type(e).__name__}"
         push = git("push", "-q")
         out["push"] = "ok" if push.returncode == 0 else push.stderr.strip()[:200]
         STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +110,7 @@ def run_once(notify: Any = None) -> dict[str, Any]:
         return out
 
 
-def start_background(every_s: float = 900) -> threading.Thread:
+def start_background(every_s: float = 600) -> threading.Thread:
     def loop() -> None:
         import time
         while True:

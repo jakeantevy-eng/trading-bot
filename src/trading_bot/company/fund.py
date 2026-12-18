@@ -28,7 +28,7 @@ DECISIONS = FUND / "decisions.csv"
 SECTORS = FUND / "sectors.json"
 P_HEAD = ["ticker", "shares", "cost", "date", "note"]
 D_HEAD = ["date", "ticker", "action", "reason", "size_pct", "effective", "analyst"]
-ACTIONS = ("add", "trim", "remove", "watch", "pass", "change")
+ACTIONS = ("add", "confirm", "trim", "remove", "watch", "pass", "change")
 
 
 def mandate(path: Path = MANDATE) -> dict[str, Any]:
@@ -155,6 +155,50 @@ def apply_add(lots: list[Lot], ticker: str, weight: float, price: float, spy_pri
                       f"pays for {ticker}"),
                   Lot(ticker, dollars / price, price, eff.isoformat(), "added by Jake")]
     return out, eff.isoformat()
+
+
+# ---------------------------------------------------------------- pending adds (Confirm)
+def pending_file() -> Path:
+    return FUND / "pending.json"
+
+
+def read_pending() -> list[dict[str, Any]]:
+    f = pending_file()
+    data: list[dict[str, Any]] = json.loads(f.read_text()) if f.exists() else []
+    return data
+
+
+def add_pending(ticker: str, size_pct: float, day: str, effective: str, price: float,
+                pid: str) -> None:
+    """Jake chose Add: wait for the cooling-off day; nothing goes in until he confirms."""
+    rows = [p for p in read_pending() if p["ticker"] != ticker.upper()]
+    rows.append({"ticker": ticker.upper(), "size_pct": size_pct, "date": day,
+                 "effective": effective, "pitch_price": price, "pitch": pid})
+    pending_file().parent.mkdir(parents=True, exist_ok=True)
+    pending_file().write_text(json.dumps(rows, indent=1))
+
+
+def confirm(ticker: str, today: date, prices: dict[str, float]) -> dict[str, Any]:
+    """Jake pressed Confirm after the cooling-off day: record it in the paper portfolio at
+    today's price, paid for out of the SPY core. Records only; nothing trades."""
+    rows = read_pending()
+    p = next((x for x in rows if x["ticker"] == ticker.upper()), None)
+    if p is None:
+        raise ValueError(f"{ticker} isn't waiting for a confirm")
+    if today.isoformat() < p["effective"]:
+        raise ValueError(f"the cooling-off day isn't over: {p['effective']}")
+    if not prices.get(p["ticker"]) or not prices.get("SPY"):
+        raise ValueError("no price yet; try again after the market opens")
+    lots = read_portfolio()
+    lots, _ = apply_add(lots, p["ticker"], p["size_pct"], prices[p["ticker"]], prices["SPY"],
+                        p["date"], today)
+    write_portfolio(lots)
+    log_decision(today.isoformat(), p["ticker"], "confirm",
+                 f"Confirmed after the cooling-off day at {p['size_pct']:.1%}", p["size_pct"],
+                 today.isoformat())
+    pending_file().write_text(json.dumps([x for x in rows if x is not p], indent=1))
+    return {"ok": True, "text": f"{p['ticker']} is now {p['size_pct']:.1%} of the paper "
+                                "portfolio, paid for from the SPY core."}
 
 
 # ---------------------------------------------------------------- mandate check

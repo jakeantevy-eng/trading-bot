@@ -4,6 +4,7 @@ format, decision logging with the cooling-off rule, no order code reachable, no 
 
 import copy
 import json
+import re
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -202,11 +203,20 @@ def test_decision_is_logged_with_cooling_off(tmp_path: Path, monkeypatch: pytest
     fund.start_portfolio(100.0, "2026-12-18", path=tmp_path / "p.csv")
     p = good_pitch()
     (tmp_path / "2026-12-18-GOOD.json").write_text(json.dumps(p))
+    monkeypatch.setattr(fund, "FUND", tmp_path)
     r = pitch.decide("2026-12-18-GOOD", "change", 0.09, "Love the backlog",
                      today=date(2026, 12, 18), prices={"SPY": 100.0, "GOOD": 31.0})
     assert r["effective"] == "2026-12-21" and r["size_pct"] == pytest.approx(0.03)  # 3% cap
     d = fund.decisions(tmp_path / "d.csv")[-1]
     assert (d["ticker"], d["action"], d["reason"]) == ("GOOD", "add", "Love the backlog")
+    assert fund.holdings(fund.read_portfolio()) == {"SPY": pytest.approx(1000)}  # nothing yet
+    with pytest.raises(ValueError):                                   # cooling-off not over
+        fund.confirm("GOOD", date(2026, 12, 18), {"SPY": 100.0, "GOOD": 31.0})
+    out = fund.confirm("GOOD", date(2026, 12, 21), {"SPY": 100.0, "GOOD": 31.0})
+    assert out["ok"] and fund.holdings(fund.read_portfolio())["GOOD"] == pytest.approx(
+        0.03 * 100_000 / 31)
+    assert fund.decisions(tmp_path / "d.csv")[-1]["action"] == "confirm"
+    assert fund.read_pending() == []
     assert json.loads((tmp_path / "2026-12-18-GOOD.meeting.json").read_text())["entries"]
     assert pitch.decide("2026-12-18-GOOD", "watch", None, "", today=date(2026, 12, 18)
                         )["text"].startswith("Logged: watch")
@@ -259,7 +269,7 @@ def test_no_secrets_in_any_committed_file() -> None:
             text = p.read_bytes().decode("utf-8", "ignore")
             for s in secrets:
                 assert s not in text, f"{repo.name}/{f} contains a value from .env"
-            assert "CLAUDE_CODE_OAUTH_TOKEN=" not in text
+            assert not re.search(r"sk-ant-[a-z]{2,4}\d{2}-[A-Za-z0-9_-]{20,}", text), f  # a real token
     for p in ("company/private/x", "research/fund/x", ".voice-venv/x", "data/voice_cache/x"):
         assert subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT,
                               check=False).returncode == 0, p

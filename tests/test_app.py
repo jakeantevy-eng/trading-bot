@@ -111,7 +111,9 @@ def test_there_is_no_trade_endpoint_and_only_the_allowed_actions() -> None:
                      "/api/chat/group", "/api/open", "/api/copy", "/api/terminal",
                      "/api/hqchat", "/api/learning", "/api/update", "/api/restart",
                      "/api/focus", "/api/pitch/ask", "/api/pitch/decide", "/api/mic/start",
-                     "/api/mic/stop", "/api/voices", "/api/research/next"}
+                     "/api/mic/stop", "/api/voices", "/api/research/next", "/api/alerts/read",
+                     "/api/alerts/dismiss", "/api/alerts/opened", "/api/alerts/test",
+                     "/api/alerts/cleartest", "/api/pitch/watched", "/api/fund/confirm"}
     for mod in ("api", "views", "chat", "main", "updates", "daily_posts"):
         src = (ROOT / "src" / "trading_bot" / "app" / f"{mod}.py").read_text()
         imports = "\n".join(x for x in src.splitlines()

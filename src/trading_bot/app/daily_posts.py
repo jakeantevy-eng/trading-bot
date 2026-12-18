@@ -46,8 +46,9 @@ def load_state() -> dict[str, str]:
 
 
 def notify(title: str, text: str) -> None:
-    script = f"display notification {json.dumps(text)} with title {json.dumps(title)}"
-    subprocess.run(["/usr/bin/osascript", "-e", script], check=False, timeout=10)
+    """In-app only (Jake, 2026-12-18): no macOS notifications. The post itself becomes an
+    alert in the app's bell when the scanner sees it."""
+    return
 
 
 def _first_line(p: Path) -> str:

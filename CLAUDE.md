@@ -250,6 +250,13 @@ RESEARCH DESK RULES (pitch rule, Jake approved 2026-12-18; replaces "never give 
   company/private/chats/. Voices: company/team/voices.json (Chatterbox clones a fixed reference
   with a fixed seed, Kokoro fallback), engine in .voice-venv/ (gitignored), clips in
   data/voice_cache/. Mic: the server records (sounddevice) and transcribes (faster-whisper).
+- Alerts (Jake, 2026-12-18): inside the app only (bell + panel, one banner at a time, gold
+  sidebar dots on Messages, Research pipeline, Pitch room). No macOS notifications, sounds or
+  email. Store: company/private/alerts.json (ids prevent duplicates). src/trading_bot/app/
+  alerts.py scans on open and every 10 min (after the research repo sync): pitch ready, Rosa's
+  risk flags and limit breaks, cooling-off over (Add waits for Jake's Confirm on the Portfolio
+  page; nothing goes in by itself), research steps done or failed, teammate posts, pitch grades.
+  Settings > Testing > "Send test alerts" makes one [TEST] alert of each type.
 - Privacy: company/private/, research/, Steady and HQ reports never go to the public repo. No key
   ever goes to the research repo or the app. Paper money only.
 

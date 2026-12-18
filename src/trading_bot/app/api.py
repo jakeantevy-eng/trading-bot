@@ -18,7 +18,7 @@ from typing import Any
 
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
-from trading_bot.app import chat, mic, pitch, updates, views, views_fund
+from trading_bot.app import alerts, chat, mic, pitch, updates, views, views_fund
 
 STATIC = Path(__file__).resolve().parent / "static"
 HQ_CHAT = "https://claude.ai/code/project/chan_016BVrSQZ4jXmyyk3nyG4MDu"
@@ -302,6 +302,60 @@ def create_app(token: str | None = None, runner: Callable[[list[str]], None] = r
                            text=True, timeout=30, check=False)
         return jsonify({"ok": r.returncode == 0, "text": (r.stderr or r.stdout).strip()[:300]
                         or "Started: the next research week is running on GitHub."})
+
+    # ------------------------------------------------------------ in-app alerts (read-only)
+    app.add_url_rule("/api/alerts", "alerts", lambda: j(alerts.view))
+
+    def body() -> dict[str, Any]:
+        return request.get_json(force=True, silent=True) or {}
+
+    @app.post("/api/alerts/read")
+    def alerts_read() -> Response:
+        ids = body().get("ids")
+        alerts.mark_read([str(x) for x in ids] if isinstance(ids, list) else None)
+        return jsonify(alerts.view())
+
+    @app.post("/api/alerts/dismiss")
+    def alerts_dismiss() -> Response:
+        alerts.dismiss(str(body().get("id", "")))
+        return jsonify(alerts.view())
+
+    @app.post("/api/alerts/opened")
+    def alerts_opened() -> Response:
+        alerts.opened(str(body().get("page", "")))
+        return jsonify(alerts.view())
+
+    @app.post("/api/alerts/test")
+    def alerts_test() -> Response:
+        return jsonify({"added": alerts.send_tests(), **alerts.view()})
+
+    @app.post("/api/alerts/cleartest")
+    def alerts_cleartest() -> Response:
+        return jsonify({"removed": alerts.clear_tests(), **alerts.view()})
+
+    @app.post("/api/pitch/watched")
+    def pitch_watched() -> Response:
+        alerts.watched(str(body().get("id", "")))
+        return jsonify({"ok": True})
+
+    app.add_url_rule("/api/fund/pending", "pending",
+                     lambda: j(lambda: {"pending": alerts.pending()}))
+
+    @app.post("/api/fund/confirm")
+    def fund_confirm() -> Response:
+        """Jake's Confirm after the cooling-off day (records only; nothing trades)."""
+        from datetime import timedelta
+
+        from trading_bot.company import fund
+        t = str(body().get("ticker", "")).upper()
+        try:
+            c = fund.daily_closes_adjusted([t, "SPY"], views.now_ny().date() - timedelta(days=10))
+            prices = {k: v[max(v)] for k, v in c.items() if v}
+            res = fund.confirm(t, views.now_ny().date(), prices)
+            views.clear_cache()
+            return jsonify(res)
+        except (ValueError, OSError) as e:
+            return jsonify({"error": str(e)}), 400  # type: ignore[return-value]
 
     @app.post("/api/restart")
     def restart() -> Response:
