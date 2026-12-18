@@ -1,0 +1,34 @@
+{
+ "_": "data: the team's group chats. Edit here or in the app (New group / group settings). lead answers by default; others join when a message mentions one of their joins_on words or @name. At most 3 replies per message.",
+ "groups": [
+  {"id": "g-hq", "name": "HQ, everyone", "icon": "building-2", "lead": "hq-memo",
+   "members": ["hq-memo", "quinn", "rosa", "theo", "ava", "mia"], "joins_on": {
+    "quinn": ["strateg", "ranking", "best", "worst", "today", "p&l", "trade", "bot"],
+    "rosa": ["risk", "check", "pass", "fail", "limit", "duplicate", "shift", "broke", "safe"],
+    "theo": ["test", "backtest", "past data", "part d", "pause", "quantconnect"],
+    "ava": ["model", "company", "dcf", "10-k", "excel", "margin", "cash flow", "balance sheet"],
+    "mia": ["holding", "portfolio", "study", "lesson", "learn", "week"]}},
+  {"id": "g-swift", "name": "Swift desk", "icon": "zap", "lead": "quinn",
+   "members": ["quinn", "rosa", "theo"], "joins_on": {
+    "rosa": ["risk", "check", "pass", "fail", "limit", "duplicate", "shift", "broke", "safe"],
+    "theo": ["test", "backtest", "past data", "part d", "pause", "quantconnect"]}},
+  {"id": "g-steady", "name": "Steady desk", "icon": "landmark", "lead": "ava",
+   "members": ["ava", "mia"], "joins_on": {
+    "mia": ["holding", "portfolio", "study", "lesson", "learn", "find", "idea"]}},
+  {"id": "g-risk", "name": "Risk team", "icon": "shield-check", "lead": "rosa",
+   "members": ["rosa", "quinn"], "joins_on": {
+    "quinn": ["strateg", "ranking", "_day", "_short", "orb", "vwap", "momentum", "rsi", "gap", "coin", "bollinger", "channel", "news", "options"]}},
+  {"id": "g-trading", "name": "Trading team", "icon": "trending-up", "lead": "quinn",
+   "members": ["quinn", "rosa"], "joins_on": {
+    "rosa": ["limit", "risk", "broke", "error", "fail", "duplicate", "loss", "halt", "shift", "wrong"]}},
+  {"id": "g-testing", "name": "Testing team", "icon": "flask-conical", "lead": "theo",
+   "members": ["theo", "quinn"], "joins_on": {
+    "quinn": ["live", "today", "this week", "ranking", "paper results", "real results"]}},
+  {"id": "g-research", "name": "Research team", "icon": "file-spreadsheet", "lead": "ava",
+   "members": ["ava", "mia"], "joins_on": {
+    "mia": ["find", "which compan", "idea", "study list", "scout", "look at next"]}},
+  {"id": "g-portfolio", "name": "Portfolio & learning", "icon": "graduation-cap", "lead": "mia",
+   "members": ["mia", "ava"], "joins_on": {
+    "ava": ["lesson", "explain", "model", "dcf", "margin", "statement", "excel"]}}
+ ]
+}

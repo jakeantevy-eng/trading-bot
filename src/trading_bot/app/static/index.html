@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ss-token" content="__TOKEN__">
+<title>Swift &amp; Steady</title>
+<link rel="icon" href="/brand/mark.png">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="shell">
+ <aside>
+  <div class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="26" fill="#1b2d63"/><path d="M22 92 C48 88 70 70 96 30" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M22 78 L38 60 L48 70 L64 46 L74 54 L96 30" fill="none" stroke="#d4ad55" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="96" cy="30" r="9" fill="#d4ad55" stroke="#1b2d63" stroke-width="3"/></svg><div><b>Swift &amp; Steady</b><small>CAPITAL</small></div></div>
+  <nav id="nav">
+   <div class="sec">Company</div>
+   <button data-p="hq"><i data-lucide="layout-dashboard"></i><span>HQ overview</span><em class="ct" id="ct-hq"></em></button>
+   <button data-p="chat"><i data-lucide="messages-square"></i><span>Messages</span><em class="ct" id="ct-chat"></em></button>
+   <div class="sec">Desks</div>
+   <button data-p="swift"><i data-lucide="zap"></i><span>Swift desk</span><em class="ct" id="ct-swift"></em></button>
+   <button data-p="steady"><i data-lucide="landmark"></i><span>Steady desk</span></button>
+   <div class="sec">Work</div>
+   <button data-p="team"><i data-lucide="users"></i><span>Team</span></button>
+   <button data-p="lib"><i data-lucide="folder-open"></i><span>Library</span></button>
+   <button data-p="learn"><i data-lucide="graduation-cap"></i><span>Learn</span></button>
+  </nav>
+  <div class="foot"><span class="live" id="cloud-dot"></span><span id="cloud-text">Paper account</span><button class="btn sm upbtn" data-act="update"><i data-lucide="download"></i><span>Check for updates</span></button></div>
+ </aside>
+ <main>
+  <div id="banner"></div>
+  <div id="main"><div class="loading">Loading…</div></div>
+ </main>
+</div>
+<div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true"><button class="x btn" data-act="close" aria-label="Close"><i data-lucide="x"></i></button><div id="modal-body"></div></div></div>
+<div class="toast" id="toast"></div>
+<script src="/static/lucide.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

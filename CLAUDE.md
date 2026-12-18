@@ -220,9 +220,30 @@ RESEARCH DESK RULES (updated by Jake 2026-12-17: no quizzes). Jake is learning. 
   - /ava TICKER: research analyst and teacher (Steady).
   - /mia: scout and portfolio keeper, monthly (Steady).
   - /hq-memo: chief of staff, weekly memo (HQ).
+  Jake texts them in the app (Messages); the slash commands still work in Terminal.
 - Products: company/reports/<hq|swift|steady>/<YYYY-MM-DD>-<role>[-extra].md (first line = one
   sentence summary), plus .csv/.xlsx when it is data. Home app: the Streamlit dashboard
-  (Desktop "Trading Dashboard", localhost:8501), read-only.
+  (replaced 2026-12-17 by the Mac app below), read-only.
+- Mac app "Swift & Steady" (Part H, 2026-12-17): /Applications/Swift & Steady.app (Dock + Desktop
+  link). A tiny starter (company/app/launcher.c) runs the bot folder's own .venv Python inside the
+  app, which starts src/trading_bot/app/main.py: a Flask server on 127.0.0.1:8765 only (per-launch
+  token, no trade endpoint) and a pywebview window showing src/trading_bot/app/static/ (plain
+  HTML/CSS/JS from the design kit's mockup.html, lucide icons stored locally, nothing from the
+  internet). Data comes from views.py, which reuses dashboard/data.py and company/*.
+- Team chat: the app answers with the Claude Code CLI (`claude -p`, JSON output, persona from
+  company/team/<role>.md via --append-system-prompt, --resume for memory, --permission-mode
+  dontAsk --restricted --strict-mcp-config, per-role --allowedTools/--disallowedTools in
+  src/trading_bot/app/chat.py: read-only plus writing in company/reports/**, never .env, code,
+  git, installs or orders). Groups in company/team/groups.json. History in
+  company/private/chats/ (gitignored). Daily posts: launchd job com.jake.swiftsteady.daily
+  (weekdays 4:20 PM Quinn + Rosa, Fri 4:30 PM HQ memo, Sat 9 AM Theo, first Sat Mia).
+- Rebuild the app (only needed after changing launcher.c, the icon or the name):
+  company/app/build_mac_app.sh (add --first-time to redo Dock, Desktop link and daily job).
+- Updates: the app runs code straight from the bot folder. On opening, and from "Check for
+  updates", it runs `git pull --ff-only` only if no tracked file has local changes (otherwise
+  it shows "Update skipped: local changes"). Page files reload with Cmd+R; if server code
+  changed it shows "New version, click to reload", which reopens the app. The old Streamlit
+  app is in legacy/.
 - Privacy: company/private/ (holdings.csv, learning.json) and the Steady and HQ reports never go
   to GitHub (.gitignore). Never quote individual holdings outside Mia's report. Never put a key in
   the app or in any file that goes to GitHub. Paper money only; never a real-money order or key.

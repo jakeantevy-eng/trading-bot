@@ -20,3 +20,5 @@ __pycache__/
 /company/reports/steady/*
 /company/reports/hq/*
 !/company/reports/*/.gitkeep
+/research_desk/models/*.ods
+/research_desk/**/.~lock.*#

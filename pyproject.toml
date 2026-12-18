@@ -29,7 +29,15 @@ line-length = 100
 strict = true
 files = ["src/trading_bot/data", "src/trading_bot/backtest", "src/trading_bot/risk", "src/trading_bot/strategy", "src/trading_bot/execution", "src/trading_bot/ops"]
 
+[tool.uv]
+# the Mac app runs straight from .venv, so a plain `uv sync`/`uv run` must keep its packages
+default-groups = ["dev", "app"]
+
 [dependency-groups]
+app = [
+    "flask>=3.1.3",
+    "pywebview>=6.2.1",
+]
 dashboard = [
     "altair>=6.4.0",
     "streamlit>=1.68.0",
