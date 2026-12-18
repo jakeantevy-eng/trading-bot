@@ -1,6 +1,7 @@
 """Research desk model builder: picks the right SEC numbers, leaves blanks blank, writes formulas."""
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -78,7 +79,7 @@ def test_workbook_has_tabs_formulas_and_lists_blanks(tmp_path: Path) -> None:
     out = bm.build(co, tmp_path / "TEST_model.xlsx")
     wb = load_workbook(out)
     assert wb.sheetnames == ["Start Here", "Income Statement", "Balance Sheet", "Cash Flow",
-                             "Ratios", "DCF", "Learn", "Your Turn", "Answers"]
+                             "Ratios", "DCF", "Learn"]
     inc = wb["Income Statement"]
     assert inc["B5"].value == 100.0 and inc["B7"].value == "=B5-B6"
     assert "edgar/data/1/" in str(inc["A3"].value)
@@ -89,5 +90,5 @@ def test_workbook_has_tabs_formulas_and_lists_blanks(tmp_path: Path) -> None:
     assert "learning file, not a recommendation" in start
     assert "Balance Sheet: Inventories" in start                   # a blank is listed
     assert wb["DCF"]["B11"].value is None                          # no made-up share price
-    assert len([c for c in wb["Your Turn"]["A"] if isinstance(c.value, int)]) == 12
-    assert wb.sheetnames[-1] == "Answers"
+    facts_file = json.loads((tmp_path / "TEST_facts.json").read_text())
+    assert facts_file["rev"] == 100.0 and facts_file["cells"]["rev"] == "Income Statement D5"

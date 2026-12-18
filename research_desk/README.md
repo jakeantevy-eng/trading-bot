@@ -21,6 +21,8 @@ This makes `research_desk/models/AAPL_model.xlsx`. Any US-listed ticker works.
 - **Downloads:** saved in `data/sec_cache/` (Apple's file is about 4 MB), so building again
   the same day downloads nothing. The builder makes at most 10 requests a second, under the
   SEC's limit.
+- **Summary file:** each model also gets `<TICKER>_facts.json`, the key numbers the home
+  app's Lesson of the day uses.
 - **SEC contact:** the SEC needs a name and email with every request. It is `SEC_USER_AGENT`
   in your private `.env` file.
 
@@ -33,8 +35,6 @@ This makes `research_desk/models/AAPL_model.xlsx`. Any US-listed ticker works.
 | Ratios | Margins, growth, debt, cash and returns, each with "How to read it". |
 | DCF | Yellow guesses, a 5-year forecast, terminal value, value per share and a 5x5 table. It shows a range, not a fair price. |
 | Learn | Plain-English lessons. |
-| Your Turn | 12 questions. Answer them before opening the last tab. |
-| Answers | The answers are formulas, so they follow the model. |
 
 **Lines marked "(worked out)"** are a 10-K total minus the named lines above it. That way the
 totals match the filing exactly, even when a company uses its own line names.
@@ -50,7 +50,6 @@ totals match the filing exactly, even when a company uses its own line names.
 
 The research desk rules are in the project's `CLAUDE.md`:
 
-1. Claude asks you 2-3 questions first.
-2. It explains using the model's own cells.
-3. It ends with one thing for you to try.
-4. It never gives a buy, sell or hold verdict, or a price target.
+1. Claude explains the model in plain words, pointing to the tab and cell for each number.
+2. No quizzes.
+3. It never gives a buy, sell or hold verdict, or a price target.

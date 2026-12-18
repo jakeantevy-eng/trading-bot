@@ -637,16 +637,67 @@ def build(co: Company, out: Path) -> Path:
            "companies of different sizes. All formulas (green = pulled from another tab).",
            None, ["Ratio", *co.years, "How to read it"], [34, 13, 13, 13, 80])
     write_lines(ws, co, "R", sheets["R"], rows, "E")
-    dcf_rows = build_dcf(wb.create_sheet("DCF"), co, rows)
+    build_dcf(wb.create_sheet("DCF"), co, rows)
     build_learn(wb.create_sheet("Learn"))
-    qa = questions(co, rows, dcf_rows)
-    build_your_turn(wb.create_sheet("Your Turn"), co, qa)
-    build_answers(wb.create_sheet("Answers"), qa)
     build_start(start, co)
     wb.calculation.fullCalcOnLoad = True
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)
+    out.with_name(f"{co.ticker}_facts.json").write_text(json.dumps(summary(co, rows), indent=1))
     return out
+
+
+def summary(co: Company, rows: dict[str, dict[str, int]]) -> dict[str, Any]:
+    """Key numbers of the latest year, with the cell that shows each (for the daily lesson)."""
+    d = co.data
+
+    def last(key: str, i: int = -1) -> float:
+        v = d[key][i]
+        return float(v) if v is not None else 0.0
+
+    rev, cogs = last("rev"), last("cogs")
+    gp, op, ni = rev - cogs, last("opinc"), last("ni10k")
+    fcf = last("cfo") + last("capex")
+    net_cash = (last("cash") + last("sti") + last("lti")) - (last("std") + last("ltd"))
+    g, r, tg = 0.05, 0.09, 0.03          # the DCF tab's starting guesses
+    pv = sum(fcf * (1 + g) ** t / (1 + r) ** t for t in range(1, 6))
+    pv_tv = fcf * (1 + g) ** 5 * (1 + tg) / (r - tg) / (1 + r) ** 5
+    shares = co.cover_shares or 0.0
+
+    def per_share(gg: float, rr: float) -> float:
+        pv_ = sum(fcf * (1 + gg) ** t / (1 + rr) ** t for t in range(1, 6))
+        tv_ = fcf * (1 + gg) ** 5 * (1 + tg) / (rr - tg) / (1 + rr) ** 5
+        return (pv_ + tv_ + net_cash) / shares if shares else 0.0
+
+    grid = [per_share(gg, rr) for gg in (0.02, 0.05, 0.08, 0.11, 0.14)
+            for rr in (0.07, 0.08, 0.09, 0.10, 0.11)]
+    IS, BS, CF, R = rows["IS"], rows["BS"], rows["CF"], rows["R"]
+    return {
+        "ticker": co.ticker, "name": co.name, "year": co.years[-1], "prev_year": co.years[-2],
+        "filed": co.latest.filed,
+        "rev": rev, "rev_prev": last("rev", -2), "cogs": cogs, "gp": gp, "op": op, "ni": ni,
+        "tax": last("tax"), "gm": gp / rev if rev else 0.0, "om": op / rev if rev else 0.0,
+        "nm": ni / rev if rev else 0.0, "gm_first": (last("rev", 0) - last("cogs", 0))
+        / last("rev", 0) if last("rev", 0) else 0.0, "first_year": co.years[0],
+        "cash": last("cash"), "assets": last("assets"), "liab": last("liab"),
+        "equity": last("se") + last("nci"), "cfo": last("cfo"), "capex": last("capex"),
+        "capex_first": last("capex", 0), "fcf": fcf, "sbc": last("sbc"), "da": d["da"][-1],
+        "buyback": last("buyback"), "div": last("div"), "net_cash": net_cash,
+        "dcf_value": per_share(g, r), "dcf_tv_share": pv_tv / (pv + pv_tv) if pv + pv_tv else 0,
+        "dcf_min": min(grid), "dcf_max": max(grid),
+        "cells": {
+            "rev": f"Income Statement D{IS['rev']}", "gp": f"Income Statement D{IS['gp']}",
+            "op": f"Income Statement D{IS['op']}", "ni": f"Income Statement D{IS['ni']}",
+            "gm": f"Ratios row {R['gm']}", "om": f"Ratios D{R['om']}", "nm": f"Ratios D{R['nm']}",
+            "cash": f"Balance Sheet D{BS['cash']}", "assets": f"Balance Sheet D{BS['ta']}",
+            "liab": f"Balance Sheet D{BS['tl']}", "equity": f"Balance Sheet D{BS['te']}",
+            "bs_check": f"Balance Sheet row {BS['chk']}", "cfo": f"Cash Flow D{CF['cfo']}",
+            "capex": f"Cash Flow row {CF['capex']}", "fcf": f"Cash Flow D{CF['fcf']}",
+            "cf_ni": f"Cash Flow D{CF['ni']}", "sbc": f"Cash Flow D{CF['sbc']}",
+            "buyback": f"Cash Flow D{CF['buyback']}", "dcf_value": "DCF B26",
+            "dcf_tv": "DCF B29", "dcf_grid": "DCF B34:F38", "dcf_inputs": "DCF B6:B8",
+        },
+    }
 
 
 def _cell(ws: Worksheet, ref: str, value: Any, fmt: str | None = None, color: str | None = None,
@@ -842,103 +893,6 @@ def build_learn(ws: Worksheet) -> None:
             ws.cell(row=r, column=2, value=text).font = font()
 
 
-def questions(co: Company, rows: dict[str, dict[str, int]],
-              dcf: dict[str, str]) -> list[tuple[str, str]]:
-    IS, BS, CF, R = rows["IS"], rows["BS"], rows["CF"], rows["R"]
-    n = co.name
-    money = '"$#,##0"'
-    pct = '"0.0%"'
-    isq, cfq = "'Income Statement'!", "'Cash Flow'!"
-    return [
-        ((f"Find {n}'s latest total revenue. Then open the real 10-K (link in row 3 of the Income "
-         "Statement tab) and check it matches. Did it?"),
-         (f'="{co.years[-1]} revenue is "&TEXT({isq}D{IS["rev"]},{money})&" million (Income '
-         f'Statement, cell D{IS["rev"]}). It should match the revenue line in the 10-K. If it '
-         'ever does not, trust the filing and fix the model."')),
-        ("By what % did revenue grow in the latest year? Faster or slower than the year before?",
-         (f'="Latest year: "&TEXT(Ratios!D{R["growth"]},{pct})&". Year before: "&TEXT(Ratios!'
-         f'C{R["growth"]},{pct})&" (Ratios, row {R["growth"]}). "&IF(Ratios!D{R["growth"]}>'
-         f'Ratios!C{R["growth"]},"Faster.","Slower.")')),
-        ("Did gross margin go up or down over the 3 years? Give one possible reason.",
-         (f'="Gross margin: "&TEXT(Ratios!B{R["gm"]},{pct})&", "&TEXT(Ratios!C{R["gm"]},{pct})'
-         f'&", "&TEXT(Ratios!D{R["gm"]},{pct})&" (Ratios, row {R["gm"]}): "&IF(Ratios!D{R["gm"]}'
-         f'>Ratios!B{R["gm"]},"up","down")&". Possible reasons: prices, the mix of what it '
-         "sells, or costs. The model shows WHAT changed; the 10-K's 'Management's Discussion' "
-         'section says WHY."')),
-        ("Operating margin and net margin are different. What sits between them?",
-         (f'="Operating margin "&TEXT(Ratios!D{R["om"]},{pct})&" vs net margin "&TEXT(Ratios!'
-         f'D{R["nm"]},{pct})&". Between them: other income/expense (Income Statement D'
-         f'{IS["nonop"]}) and income tax (D{IS["tax"]})."')),
-        ("Does the balance sheet balance? Which cells prove it?",
-         (f'="Yes if Balance Sheet cells B{BS["chk"]}, C{BS["chk"]} and D{BS["chk"]} show 0. '
-         f'Right now they show "&TEXT(\'Balance Sheet\'!B{BS["chk"]},"#,##0")&", "&TEXT('
-         f'\'Balance Sheet\'!C{BS["chk"]},"#,##0")&" and "&TEXT(\'Balance Sheet\'!D{BS["chk"]},'
-         '"#,##0")&"."')),
-        (("Is cash from operations bigger or smaller than net income in the latest year? Name "
-         "two lines that explain the gap."),
-         (f'="Cash from operations "&TEXT({cfq}D{CF["cfo"]},{money})&" vs net income "&TEXT('
-         f'{cfq}D{CF["ni"]},{money})&" million. Look at depreciation (Cash Flow D{CF["da"]}: "'
-         f'&IF(ISBLANK({cfq}D{CF["da"]}),"blank, it sits inside other operating items",TEXT('
-         f'{cfq}D{CF["da"]},{money}))&"), stock pay (D{CF["sbc"]}: "&TEXT({cfq}D{CF["sbc"]},'
-         f'{money})&") and other operating items (D{CF["cfo_rest"]})."')),
-        (("What was the latest free cash flow? Did the company spend more on buybacks or on "
-         "capex?"),
-         (f'="Free cash flow: "&TEXT({cfq}D{CF["fcf"]},{money})&" million (Cash Flow D{CF["fcf"]}'
-         f'). Buybacks "&TEXT(-{cfq}D{CF["buyback"]},{money})&" vs capex "&TEXT(-{cfq}'
-         f'D{CF["capex"]},{money})&": "&IF(-{cfq}D{CF["buyback"]}>-{cfq}D{CF["capex"]},'
-         f'"buybacks were bigger","capex was bigger")&", by "&TEXT(ABS({cfq}D{CF["buyback"]}-'
-         f'{cfq}D{CF["capex"]}),{money})&" million."')),
-        (f"Name one thing this model does NOT capture that could matter for {n}'s future.",
-         ('="Examples: new products, competition, lawsuits and regulation, interest rates, '
-         "a recession, management changes. The model only uses past numbers plus your "
-         'guesses."')),
-        (("In the DCF, change growth (B6) from 5% to 8%. What is the new value per share? Then "
-         "put it back."),
-         (f'="About "&TEXT(DCF!{dcf["g8"]},"$#,##0")&" per share (with a 9% discount rate and '
-         f'the terminal growth in B8). The sensitivity table shows it too: cell {dcf["g8"]}. '
-         'Small changes in growth move the answer a lot."')),
-        (("In the DCF, change the discount rate (B7) from 9% to 8%. What happens to value per "
-         "share, and why?"),
-         (f'="It goes UP, to about "&TEXT(DCF!{dcf["r8"]},"$#,##0")&" (cell {dcf["r8"]}, with 5% '
-         'growth). A lower required return means future cash is worth more today."')),
-        ("What % of the DCF value comes from the terminal value? What does that tell you?",
-         (f'="About "&TEXT(DCF!{dcf["tv_share"]},{pct})&" (DCF, cell {dcf["tv_share"]}). Most of '
-         "the value depends on guesses about year 6 to forever, so treat a DCF as a range, not "
-         'one number."')),
-        (("Type today's share price into DCF cell B11. In the sensitivity table, which boxes are "
-         "closest to it? What would you have to believe for that price to make sense?"),
-         (f'="There is no single right box. The table runs from "&TEXT(DCF!{dcf["min"]},'
-         f'"$#,##0")&" to "&TEXT(DCF!{dcf["max"]},"$#,##0")&" per share. Each box near the '
-         "price is a pair of guesses (growth, discount rate). Ask: is that growth believable "
-         'for this company? That question, not a verdict, is the point."')),
-    ]
-
-
-def build_your_turn(ws: Worksheet, co: Company, qa: list[tuple[str, str]]) -> None:
-    header(ws, "Your turn: answer these BEFORE opening the Answers tab", "Type your answer in "
-           "the yellow cell. Using the model is allowed and expected. Row 5 shows an example.",
-           None, ["#", "Question", "Your answer"], [6, 100, 50])
-    _cell(ws, "A5", "Ex", bold=True)
-    _cell(ws, "B5", f"Example: what was {co.name}'s revenue in {co.years[0]}?", color=GRAY)
-    _cell(ws, "C5", f"='Income Statement'!B{5}", MONEY, GREEN, fill=YELLOW)
-    for i, (q, _) in enumerate(qa):
-        r = 6 + i
-        _cell(ws, f"A{r}", i + 1, bold=True)
-        _cell(ws, f"B{r}", q)
-        ws[f"B{r}"].alignment = Alignment(wrap_text=True)
-        _cell(ws, f"C{r}", None, fill=YELLOW)
-
-
-def build_answers(ws: Worksheet, qa: list[tuple[str, str]]) -> None:
-    header(ws, "Answers (try Your Turn first!)", "Compare your reasoning, not just the number. "
-           "The numbers here are formulas, so they follow the model.", None, ["#", "Answer"],
-           [6, 130])
-    for i, (_, a) in enumerate(qa):
-        r = 5 + i
-        _cell(ws, f"A{r}", i + 1, bold=True)
-        _cell(ws, f"B{r}", a)
-
-
 def build_start(ws: Worksheet, co: Company) -> None:
     ws.column_dimensions["A"].width = 120
     src = co.latest
@@ -951,8 +905,8 @@ def build_start(ws: Worksheet, co: Company) -> None:
          "DCF."), False),
         (("2. On each tab, read the gray 'What it means' column next to every line. Then open the "
          "Learn tab for the bigger picture."), False),
-        (("3. Do the Your Turn tab BEFORE you open the Answers tab. Write your answer in the "
-         "yellow cells first."), False),
+        (("3. On the DCF tab, change the yellow cells and watch what moves. There is no right "
+         "answer: it shows what you would have to believe."), False),
         (("4. Click any black number and look at the formula bar. Every total is a formula, so "
          "you can see exactly how it is built."), False),
         ("", False),

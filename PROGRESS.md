@@ -1,4 +1,4 @@
-State: project progress tracker (not a rules file). Last updated 2026-12-17 (Phase 4 paper trading, Parts A-C, E, F of Jake's 2026-12-17 list).
+State: project progress tracker (not a rules file). Last updated 2026-12-17 (Phase 4 paper trading, Parts A-C, E, F, G of Jake's 2026-12-17 list).
 
 # Where we are
 - Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
@@ -124,8 +124,13 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   0 formula errors (LibreOffice recalc), every check row 0, 6 numbers matched the real 10-Ks.
   Journal and workbooks stay on the Mac (gitignored). Research desk rules added to CLAUDE.md.
   LibreOffice installed (brew) to check workbook formulas.
-- Next (Jake's list): MSFT quiz (3 questions); watch Fri 2026-12-18 first cloud day; then
-  Part D (nightly practice runs, QuantConnect double-check).
+- 2026-12-17 Part G: Swift & Steady Capital. No quizzes (research desk rules updated; Your
+  Turn/Answers tabs removed). Roles /quinn /rosa /theo /ava /mia /hq-memo (.claude/commands/,
+  code in src/trading_bot/company/). Home app = the dashboard with HQ, Swift desk, Steady desk,
+  Message the team, Library tabs, Lesson of the day. Private: company/private/ (gitignored).
+  Rosa on real data: 12-16 and 12-17 PASS; 12-15 FAIL (the lost-reply order, known, fixed in Part A).
+- Next (Jake's list): watch Fri 2026-12-18 first cloud day (/rosa, /quinn after 4:05 PM, then
+  /hq-memo); then Part D (nightly practice runs, QuantConnect double-check), which /theo needs.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

@@ -1,10 +1,10 @@
-# Mac dashboard look (navy). Only reachable from this Mac (localhost).
+# Swift & Steady Capital look (navy, gold, white). Only reachable from this Mac (localhost).
 [theme]
 base = "dark"
-primaryColor = "#4A90E2"
-backgroundColor = "#0B1F3A"
-secondaryBackgroundColor = "#13294B"
-textColor = "#E8EEF7"
+primaryColor = "#d4ad55"
+backgroundColor = "#0f1c3f"
+secondaryBackgroundColor = "#1a2b57"
+textColor = "#ffffff"
 font = "sans serif"
 
 [server]

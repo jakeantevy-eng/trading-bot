@@ -204,7 +204,28 @@ Spoofing, layering, pump and dumps, wash trading, insider trading, front-running
 - After each phase: give me a short status (done / evidence / risks / next step) and wait.
 
 ## RESEARCH DESK RULES
-RESEARCH DESK RULES. Jake is learning. When he asks about a company: build or open its model; ask him 2-3 questions FIRST and wait; then explain using the model's own cells (say which tab and cell); end with one thing for him to try. Never give a buy/sell/hold verdict, a price target, or 'you should'. A DCF is a range of 'what you'd have to believe', not a fair price. Plain words, one idea at a time. If he wants the answer, give a hint first. The research desk never places trades.
+RESEARCH DESK RULES (updated by Jake 2026-12-17: no quizzes). Jake is learning. When he asks about a company: build or open its model, then explain it clearly in plain words, pointing to the tab and cell for each number. Don't ask him questions first and don't quiz him. Never give a buy/sell/hold verdict, a price target, or 'you should'. A DCF is a range of 'what you'd have to believe', not a fair price. Plain words, one idea at a time. The research desk never places trades.
+
+## COMPANY: SWIFT & STEADY CAPITAL (Jake, 2026-12-17)
+- Jake's one-person company. Jake is the owner and portfolio manager and makes every decision.
+  The AI roles advise him and hand him finished products. HQ = Jake plus a chief of staff (his
+  Claude project chat). HQ keeps the scoreboard: year-to-date % for each desk vs SPY.
+- Swift desk (short-term): the cloud paper bot (day trades), risk checks, testing on past data.
+- Steady desk (long-term): the research desk (teaching mode, no verdicts), Jake's own long-term
+  portfolio tracking, and his 8-week learning path.
+- Roles (slash commands in .claude/commands/):
+  - /quinn: quant trader, daily ranking (Swift).
+  - /rosa: risk manager, daily PASS/FAIL, read-only (Swift).
+  - /theo: tester, weekly, needs Part D (Swift).
+  - /ava TICKER: research analyst and teacher (Steady).
+  - /mia: scout and portfolio keeper, monthly (Steady).
+  - /hq-memo: chief of staff, weekly memo (HQ).
+- Products: company/reports/<hq|swift|steady>/<YYYY-MM-DD>-<role>[-extra].md (first line = one
+  sentence summary), plus .csv/.xlsx when it is data. Home app: the Streamlit dashboard
+  (Desktop "Trading Dashboard", localhost:8501), read-only.
+- Privacy: company/private/ (holdings.csv, learning.json) and the Steady and HQ reports never go
+  to GitHub (.gitignore). Never quote individual holdings outside Mia's report. Never put a key in
+  the app or in any file that goes to GitHub. Paper money only; never a real-money order or key.
 
 ## KEEPING TRACK BETWEEN SESSIONS
 - Keep a file called PROGRESS.md in this folder: current phase, what's done, open problems,
