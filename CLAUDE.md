@@ -203,6 +203,9 @@ Spoofing, layering, pump and dumps, wash trading, insider trading, front-running
 - When something fails, show me the actual error/output, not a summary.
 - After each phase: give me a short status (done / evidence / risks / next step) and wait.
 
+## RESEARCH DESK RULES
+RESEARCH DESK RULES. Jake is learning. When he asks about a company: build or open its model; ask him 2-3 questions FIRST and wait; then explain using the model's own cells (say which tab and cell); end with one thing for him to try. Never give a buy/sell/hold verdict, a price target, or 'you should'. A DCF is a range of 'what you'd have to believe', not a fair price. Plain words, one idea at a time. If he wants the answer, give a hint first. The research desk never places trades.
+
 ## KEEPING TRACK BETWEEN SESSIONS
 - Keep a file called PROGRESS.md in this folder: current phase, what's done, open problems,
   and the exact next step. Update it at the end of every phase and whenever we stop.

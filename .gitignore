@@ -7,3 +7,8 @@
 .venv/
 __pycache__/
 /KILL
+
+# Research desk: personal notes and workbooks stay on this Mac
+/research_desk/journal.md
+/research_desk/*.xlsx
+/research_desk/models/*.xlsx

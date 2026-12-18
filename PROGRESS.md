@@ -1,4 +1,4 @@
-State: project progress tracker (not a rules file). Last updated 2026-12-17 (Phase 4 paper trading, Part A+B of Jake's 2026-12-17 list).
+State: project progress tracker (not a rules file). Last updated 2026-12-17 (Phase 4 paper trading, Parts A-C, E, F of Jake's 2026-12-17 list).
 
 # Where we are
 - Current phase: Phase 1 (recorder) — run #2 RUNNING, started Fri 2026-12-11 17:05 New York time, auto-stops Mon 2026-12-14 17:00 (71.9h).
@@ -118,8 +118,14 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   Mac 8:55 auto-start turned OFF (plist moved to ~/Library/LaunchAgents/disabled/). Don't run
   the runner on the Mac any more; `git pull` before working here. Commit email is GitHub's
   private noreply address.
-- Next (Jake's list): watch Fri 2026-12-18 first cloud day; then Part D (nightly practice runs,
-  QuantConnect double-check).
+- 2026-12-17 Part E: Mac dashboard (Desktop "Trading Dashboard", localhost:8501, read-only).
+- 2026-12-17 Part F: Research Desk (research_desk/): build_model.py makes a learning workbook from
+  free SEC EDGAR data (`uv run python research_desk/build_model.py AAPL`). AAPL and MSFT built:
+  0 formula errors (LibreOffice recalc), every check row 0, 6 numbers matched the real 10-Ks.
+  Journal and workbooks stay on the Mac (gitignored). Research desk rules added to CLAUDE.md.
+  LibreOffice installed (brew) to check workbook formulas.
+- Next (Jake's list): MSFT quiz (3 questions); watch Fri 2026-12-18 first cloud day; then
+  Part D (nightly practice runs, QuantConnect double-check).
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds
