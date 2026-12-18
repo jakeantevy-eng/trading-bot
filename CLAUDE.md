@@ -204,49 +204,54 @@ Spoofing, layering, pump and dumps, wash trading, insider trading, front-running
 - After each phase: give me a short status (done / evidence / risks / next step) and wait.
 
 ## RESEARCH DESK RULES
-RESEARCH DESK RULES (updated by Jake 2026-12-17: no quizzes). Jake is learning. When he asks about a company: build or open its model, then explain it clearly in plain words, pointing to the tab and cell for each number. Don't ask him questions first and don't quiz him. Never give a buy/sell/hold verdict, a price target, or 'you should'. A DCF is a range of 'what you'd have to believe', not a fair price. Plain words, one idea at a time. The research desk never places trades.
+RESEARCH DESK RULES (pitch rule, Jake approved 2026-12-18; replaces "never give a verdict"). Jake is learning. When he asks about a company: build or open its model, then explain it clearly in plain words, pointing to the tab and cell for each number; don't quiz him. In a pitch, an analyst may give a rating vs SPY (Outperform, Market perform or Underperform over 12 to 24 months) with a 12-month target and a value range, always labeled "Analyst view, for learning, not advice", and must state a clear view and defend it (no hedging). Outside pitches, never say buy, sell or "you should". Every claim cites its source (10-K/10-Q form, year and item or page; SEC EDGAR data tag; earnings call date and quote; or a named source with a link): no source, no claim. Every upside number shows how it was built. A DCF is a range of what you'd have to believe. Jake makes every decision; the research desk never places trades.
 
-## COMPANY: SWIFT & STEADY CAPITAL (Jake, 2026-12-17)
-- Jake's one-person company. Jake is the owner and portfolio manager and makes every decision.
-  The AI roles advise him and hand him finished products. HQ = Jake plus a chief of staff (his
-  Claude project chat). HQ keeps the scoreboard: year-to-date % for each desk vs SPY.
-- Swift desk (short-term): the cloud paper bot (day trades), risk checks, testing on past data.
-- Steady desk (long-term): the research desk (teaching mode, no verdicts), Jake's own long-term
-  portfolio tracking, and his 8-week learning path.
-- Roles (slash commands in .claude/commands/):
-  - /quinn: quant trader, daily ranking (Swift).
-  - /rosa: risk manager, daily PASS/FAIL, read-only (Swift).
-  - /theo: tester, weekly, needs Part D (Swift).
-  - /ava TICKER: research analyst and teacher (Steady).
-  - /mia: scout and portfolio keeper, monthly (Steady).
-  - /hq-memo: chief of staff, weekly memo (HQ).
-  Jake texts them in the app (Messages); the slash commands still work in Terminal.
-- Products: company/reports/<hq|swift|steady>/<YYYY-MM-DD>-<role>[-extra].md (first line = one
-  sentence summary), plus .csv/.xlsx when it is data. Home app: the Streamlit dashboard
-  (replaced 2026-12-17 by the Mac app below), read-only.
-- Mac app "Swift & Steady" (Part H, 2026-12-17): /Applications/Swift & Steady.app (Dock + Desktop
-  link). A tiny starter (company/app/launcher.c) runs the bot folder's own .venv Python inside the
-  app, which starts src/trading_bot/app/main.py: a Flask server on 127.0.0.1:8765 only (per-launch
-  token, no trade endpoint) and a pywebview window showing src/trading_bot/app/static/ (plain
-  HTML/CSS/JS from the design kit's mockup.html, lucide icons stored locally, nothing from the
-  internet). Data comes from views.py, which reuses dashboard/data.py and company/*.
-- Team chat: the app answers with the Claude Code CLI (`claude -p`, JSON output, persona from
-  company/team/<role>.md via --append-system-prompt, --resume for memory, --permission-mode
-  dontAsk --restricted --strict-mcp-config, per-role --allowedTools/--disallowedTools in
-  src/trading_bot/app/chat.py: read-only plus writing in company/reports/**, never .env, code,
-  git, installs or orders). Groups in company/team/groups.json. History in
-  company/private/chats/ (gitignored). Daily posts: launchd job com.jake.swiftsteady.daily
-  (weekdays 4:20 PM Quinn + Rosa, Fri 4:30 PM HQ memo, Sat 9 AM Theo, first Sat Mia).
-- Rebuild the app (only needed after changing launcher.c, the icon or the name):
-  company/app/build_mac_app.sh (add --first-time to redo Dock, Desktop link and daily job).
-- Updates: the app runs code straight from the bot folder. On opening, and from "Check for
-  updates", it runs `git pull --ff-only` only if no tracked file has local changes (otherwise
-  it shows "Update skipped: local changes"). Page files reload with Cmd+R; if server code
-  changed it shows "New version, click to reload", which reopens the app. The old Streamlit
-  app is in legacy/.
-- Privacy: company/private/ (holdings.csv, learning.json) and the Steady and HQ reports never go
-  to GitHub (.gitignore). Never quote individual holdings outside Mia's report. Never put a key in
-  the app or in any file that goes to GitHub. Paper money only; never a real-money order or key.
+## COMPANY: SWIFT & STEADY CAPITAL (Jake; FUND PIVOT and PITCH ROOM 2026-12-18)
+- A small research-driven fund on paper. Jake is the portfolio manager and makes every decision;
+  nothing ever trades automatically. Goal: beat SPY (total return) over 2+ years and understand
+  every company owned. The day-trading bot continues as the "Bot lab" (paper, on its own).
+- Mandate: company/fund/mandate.md (plain words) + mandate.yaml (numbers): model portfolio started
+  2026-12-18 at $100,000, 100% SPY; SPY core at least 40%; 8 to 20 satellites over time; large caps
+  max 8%, small caps (<$2B) max 3%, mid caps ($2B-$10B) max 5%, all small+mid max 35%; sector max
+  25%; cash 0-10%; no leverage, options or shorting; model + memo first; a cooling-off day (adds go
+  in the next weekday, paid for from the SPY core); quarterly reviews.
+- Niche screen (company/screen.py): US-listed $300M-$10B, price > $5, no OTC, > $5M a day, real
+  revenue; money-losers must show the path to positive cash flow; no pre-revenue biotech or SPACs;
+  < 8 analysts preferred. Data: SEC EDGAR + read-only price snapshot from the Mac (never keys).
+- Records live in the PRIVATE repo jakeantevy-eng/swift-steady-research, cloned at research/
+  (gitignored here): fund/portfolio.csv, fund/decisions.csv, pitches/ (+ .meeting.json
+  transcripts), pipeline/<week>/ (status.json, screen, notes), memos/, decks/, models/, glossary.
+- Research week (research/.github/workflows/research-week.yml, Claude Code action with Jake's
+  subscription token, ~7 AM ET weekdays): Mon screen + pick (Mia, Ava signs off), Tue Excel
+  model + Comps (build_model.py --peers), Wed valuation, Thu memo + bear case (Ava, Rosa), Fri
+  pitch JSON + deck (Mia). One step per run, never skips ahead, failed steps retry. The Mac app
+  syncs every 15 min (company/... research_sync.py), posts progress in the Research chat, makes
+  the pitch voices, and pushes decisions and the price snapshot.
+- Pitch format (app/pitch.py checks it; sample: src/trading_bot/app/static/sample_pitch.json):
+  THE CALL (rating, 12-mo target, price, upside, one-line thesis), SNAPSHOT, THESIS 1-3 (hard
+  data), VARIANT PERCEPTION, VALUATION (DCF + comps, weights, ties out), CATALYSTS (dated), RISKS
+  (thesis breaks if...), WHY THIS IS RISKIER (bear-case $ at the size), SCENARIOS (supporting
+  math), RECOMMENDATION (Rosa's size, sell triggers, "Your call, Jake."). At least 3 sheet slides
+  copied from the real model; 2-4 spoken lines per slide; only the presenter speaks to Jake.
+- Roles: Ava Head of Research; Mia Research Associate; Rosa Portfolio Risk Analyst (sizes,
+  weekly risk check, bear case); Quinn Markets & Performance Analyst (Sunday rundown, grades
+  pitches at 6/12/24 months); Theo Quant (Bot lab, monthly note); HQ (monthly letter). Groups:
+  Investment committee, Research, Portfolio & risk, Markets, Bot lab + private chats. Rhythm:
+  Sunday 6 PM rundown + risk check; first weekend letter + lab note (launchd job).
+- Mac app "Swift & Steady" (/Applications, Dock, Desktop link): a starter (company/app/
+  launcher.c) runs the bot folder's .venv Python in the app; Flask on 127.0.0.1:8765 (per-launch
+  token, no trade endpoint) + pywebview window; pages Fund overview, Messages, Research
+  pipeline, Portfolio, Research, Pitch room (3D, three.js 0.128 local), Bot lab, Team, Library,
+  Learn. Rebuild with company/app/build_mac_app.sh (--first-time also Dock/Desktop/job). Updates:
+  git pull --ff-only only when clean; "New version, click to reload" when server code changes.
+- Team chat: `claude -p` with persona (company/team/<role>.md), --resume, dontAsk, --restricted,
+  per-role --allowedTools/--disallowedTools (read-only; writes only company/reports/** and
+  research/memos/**; never .env, code, git, orders, or research/fund/). History in
+  company/private/chats/. Voices: company/team/voices.json (Chatterbox clones a fixed reference
+  with a fixed seed, Kokoro fallback), engine in .voice-venv/ (gitignored), clips in
+  data/voice_cache/. Mic: the server records (sounddevice) and transcribes (faster-whisper).
+- Privacy: company/private/, research/, Steady and HQ reports never go to the public repo. No key
+  ever goes to the research repo or the app. Paper money only.
 
 ## KEEPING TRACK BETWEEN SESSIONS
 - Keep a file called PROGRESS.md in this folder: current phase, what's done, open problems,

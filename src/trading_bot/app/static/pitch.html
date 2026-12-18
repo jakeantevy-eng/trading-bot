@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pitch room</title>
+<meta name="claude:search" content="An illustrated boardroom where an AI research analyst stands at the board and pitches a small-cap stock slide by slide to the portfolio manager at the head of the table, while teammates around the table chime in. The viewer can ask questions and decide add, watch or pass. Navy and gold, like a pitch meeting or investment committee simulation.">
+<meta name="ss-token" content="__TOKEN__">
+<link rel="icon" href="/brand/mark.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#080e20);--card:light-dark(#fff,#111a33);--ink:light-dark(#0f1c3f,#e9edf7);--mute:light-dark(#5b6685,#97a3c2);--line:light-dark(#e3e7f0,#1f2a4a);--soft:light-dark(#f4f6fb,#0d1530);--navy:#0f1c3f;--gold:#d4ad55;--goldtx:light-dark(#8a6a22,#e3c27b);--goldbg:light-dark(#fbf3e0,#2a2512);--up:light-dark(#0f8a4f,#3fd28a);--upbg:light-dark(#e3f6ec,#0f2c20);--dn:light-dark(#c2352b,#ff7b70);--dnbg:light-dark(#fde8e6,#3a1714)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:18px max(16px,3vw) 20px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{font-size:clamp(24px,3.4vw,36px);margin:0;line-height:1.05;font-weight:800}
+.top p{margin:4px 0 0;color:var(--mute)}
+.chip{display:inline-flex;gap:6px;align-items:center;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600;background:var(--goldbg);color:var(--goldtx)}
+.right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+@media(max-width:1000px){.lay{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;aspect-ratio:1000/620;border-radius:18px;overflow:hidden;background:#0b1430;box-shadow:0 20px 50px rgba(8,14,32,.35)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.cap{position:absolute;z-index:3;left:50%;bottom:4%;transform:translateX(-50%);width:min(86%,720px);background:rgba(8,14,32,.82);color:#fff;border-radius:12px;padding:10px 14px;font-size:clamp(13px,1.4vw,16px);line-height:1.4;text-align:center;min-height:2.6em}
+.cap:empty{display:none}
+.cap b{color:#d4ad55;margin-right:6px}
+.tools{position:absolute;z-index:3;top:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:13px;background:rgba(15,28,63,.85);color:#fff;border-color:rgba(255,255,255,.15)}
+.hint{position:absolute;top:14px;left:14px;color:#cfd6ea;font-size:13px;background:rgba(8,14,32,.6);border-radius:99px;padding:5px 12px}
+.svw{position:absolute;inset:0;background:rgba(6,10,24,.82);display:grid;place-items:center;padding:56px 3% 70px;cursor:zoom-out}.svw[hidden]{display:none}.svw canvas{width:100%;max-height:100%;object-fit:contain;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:#cfd6ea}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:14px;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px;min-height:44px;cursor:pointer}
+.btn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:default}
+.dots{display:flex;gap:6px;margin:0 6px}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h3{margin:0 0 8px;font-size:15px}
+.side{display:grid;gap:16px;align-content:start}
+.log{display:grid;gap:8px;max-height:270px;overflow-y:auto;font-size:14px}
+.log div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.log b{color:var(--goldtx)}
+.log .me{background:var(--navy);color:#fff}.log .me b{color:var(--gold)}
+.qs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.qs button{font:inherit;font-size:13px;border-radius:99px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:6px 12px;min-height:36px;cursor:pointer}
+form{display:flex;gap:6px}
+input{flex:1;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:99px;padding:9px 14px;background:var(--soft);color:var(--ink);min-height:44px}
+.dec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}.dec .add2{background:var(--soft)}.rosa{font-size:13.5px;margin-top:10px;line-height:1.45}.rosa b{color:var(--goldtx)}#picker{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card);color:var(--ink);min-height:36px}.warn{background:var(--goldbg);color:var(--goldtx);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+.dec .add{background:var(--upbg);color:var(--up);border-color:transparent}
+.dec .watch{background:var(--goldbg);color:var(--goldtx);border-color:transparent}
+.dec .pass{background:var(--dnbg);color:var(--dn);border-color:transparent}
+.size{display:flex;gap:10px;align-items:center;font-size:14px;margin-top:10px}
+.size input{padding:0;min-height:auto;accent-color:#d4ad55}
+.out{margin-top:10px;font-size:14px;font-weight:600}
+.risk{background:var(--dnbg);color:var(--dn);border-radius:10px;padding:10px 12px;font-size:14px}
+.note{color:var(--mute);font-size:13px;margin-top:12px}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.38) 100%);z-index:1}
+.think{font-size:13px;color:var(--mute);margin-top:8px;font-style:italic}
+#ask{display:flex;gap:6px}#ask input{flex:1}
+#mic[aria-pressed=true]{background:#c0392b;color:#fff;border-color:#c0392b}
+.svw:not([hidden])~.cap{display:none}
+.notes{margin-top:14px}.notes .nh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}.notes .nh span{color:var(--mute);font-size:12.5px}
+.ng{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:700px){.ng{grid-template-columns:minmax(0,1fr)}}
+.nt{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45;transition:border-color .25s,background .25s;cursor:pointer}
+.nt b{display:block;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.nt ul{margin:0;padding-left:17px}.nt li{margin:2px 0}.nt.on{border-color:#d4ad55;background:rgba(212,173,85,.09)}.nt.on b{color:#b08a2e}
+.nt.big{grid-column:1/-1}@media(min-width:1001px){.side{position:sticky;top:12px;align-self:start}}.kp{display:flex;flex-wrap:wrap;gap:6px 16px}.kp span{white-space:nowrap}.kp em{font-style:normal;color:var(--mute)}
+.startov{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:radial-gradient(ellipse at center,rgba(11,21,48,.55),rgba(11,21,48,.85));border-radius:inherit;text-align:center;color:#fff}
+.startov[hidden]{display:none}.startov .k{font-size:12px;letter-spacing:.14em;color:#d4ad55;font-weight:700;margin-bottom:8px}
+.startov h2{margin:0 0 6px;font-size:clamp(22px,3vw,34px)}.startov p{margin:0 0 18px;color:#cfd6ea;font-size:14px}
+.startov button{font:inherit;font-weight:800;font-size:18px;border:0;border-radius:999px;padding:14px 30px;background:#d4ad55;color:#0f1c3f;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.startov button:hover{background:#e2c070}.startov button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.pausechip{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:5;background:rgba(11,21,48,.82);color:#fff;font-weight:800;padding:12px 22px;border-radius:999px;font-size:16px;pointer-events:none}.pausechip[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top">
+  <div><h1>Pitch room</h1><p id="sub">You sit at the head of the table. The analyst pitches at the board, and the team questions her on it.</p></div>
+  <div class="right"><select id="picker" aria-label="Pick a pitch"></select><span class="chip">Analyst view: for learning, not advice</span></div>
+ </div>
+ <div class="lay">
+  <div>
+   <div class="stage" id="stage">
+    <canvas id="cv" aria-label="3D boardroom: you sit at the head of the table, Mia stands at the board, Ava, Theo, Rosa and Quinn sit along the table. You face the board the whole time."></canvas>
+    <div class="hint" id="hint">You face the board. Drag to glance around; it eases back.</div><div class="vig"></div>
+    <div class="tools"><button class="btn sm" id="snd" aria-pressed="true">🔊 Voices on</button><button class="btn sm" id="look">Zoom board</button><button class="btn sm" id="slidev" aria-pressed="false">Slide view</button></div>
+    <div class="svw" id="svw" hidden><canvas id="sv" width="2560" height="1440" aria-label="Current slide"></canvas></div>
+    <div class="cap" id="cap" aria-live="polite"></div>
+    <div class="startov" id="startov"><div><div class="k">WEEKLY PITCH · FOR LEARNING, NOT ADVICE</div><h2 id="sth"></h2><p id="stp"></p><button id="startbtn">▶ Start the pitch</button></div></div>
+    <div class="pausechip" id="pausechip" hidden>⏸ Paused. Press Resume or the space bar.</div>
+    <div class="load" id="load">Loading the boardroom…</div>
+   </div>
+   <div class="ctrl">
+    <button class="btn" id="prev">← Back</button>
+    <div class="dots" id="dots"></div>
+    <button class="btn pri" id="next">Next slide →</button>
+    <button class="btn" id="pausebtn" aria-pressed="false" disabled>⏸ Pause</button><button class="btn" id="replay">↻ Replay slide</button><span style="color:var(--mute);font-size:13px">Arrow keys and space bar work too</span>
+   </div>
+   <div class="card notes" id="notes"><div class="nh"><h3 style="margin:0">Pitch notes: what to remember</h3><span>The card for the current slide lights up. Tap one to jump there.</span></div>
+<div class="ng" id="ng"></div></div>
+<p class="note" id="fnote"></p>
+  </div>
+  <div class="side">
+   <div class="card">
+    <h3>Meeting chat</h3>
+    <div class="log" id="log"></div>
+    <div class="qs" id="qs"></div>
+    <form id="ask"><button type="button" class="btn" id="mic" aria-pressed="false" title="Ask out loud">🎤</button><input id="q" placeholder="Ask a question, or tap the mic…" aria-label="Ask a question"><button class="btn pri">Ask</button></form><div class="think" id="think" hidden></div>
+   </div>
+   <div class="card">
+    <h3>Your decision</h3>
+    <div class="risk" id="riskline">Small caps can drop 50% or more, trade thinly, and have fewer analysts watching. That's where the upside comes from, and it's also the risk.</div>
+    <div class="rosa" id="rosa"></div>
+    <div class="size"><label for="sz">Size</label><input type="range" id="sz" min="0.5" max="3" step="0.1" value="2.5"><b id="szv">2.5%</b><span id="szcap" style="color:var(--mute)"></span></div>
+    <input id="why" placeholder="Your reason, in one line" aria-label="Your reason" style="margin-top:8px;width:100%">
+    <div class="dec dec4"><button class="btn add" data-d="approve">Approve</button><button class="btn add2" data-d="change">Change size</button><button class="btn watch" data-d="watch">Watch</button><button class="btn pass" data-d="reject">Reject</button></div>
+    <div class="out" id="out"></div>
+   </div>
+  </div>
+ </div>
+</div>
+<script src="/static/three/three.min.js"></script>
+<script src="/static/three/RoomEnvironment.js"></script>
+<script src="/static/three/RoundedBoxGeometry.js"></script>
+<script src="/static/pitch.js"></script>
+</body>
+</html>

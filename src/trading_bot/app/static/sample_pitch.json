@@ -1,0 +1,937 @@
+{
+ "voices": {
+  "mia": "af_heart",
+  "ava": "bf_emma",
+  "rosa": "af_bella",
+  "quinn": "am_puck",
+  "theo": "bm_george"
+ },
+ "slides": [
+  {
+   "h": "Kestrel Grid Systems (KGS): Outperform, 12-month target $44",
+   "p": [
+    "Rating vs SPY over 12 to 24 months: Outperform. For learning, not advice.",
+    "Thesis: a grid-sensor company the market prices like hardware, while its software side compounds. We see 18% growth and rising margins where the 3 analysts covering it see 12%."
+   ],
+   "t": [
+    [
+     "$31",
+     "price"
+    ],
+    [
+     "$44",
+     "12-mo target"
+    ],
+    [
+     "+42%",
+     "upside"
+    ],
+    [
+     "Outperform",
+     "rating"
+    ]
+   ],
+   "lines": [
+    [
+     "mia",
+     "Okay, let's get into it. Kestrel Grid Systems, ticker K G S. My rating is Outperform, and my twelve-month price target is forty-four dollars. The stock's at thirty-one, so that's about forty-two percent upside."
+    ],
+    [
+     "mia",
+     "The short version: the market prices Kestrel like a hardware company. But most of what it sells now is software that utilities renew every year, and I think that side is about to show up in the margins."
+    ],
+    [
+     "quinn",
+     "Forty-four's a big number for a stock nobody covers. Before you go further, Mia, how much of that target is the D C F, and how much is comps?"
+    ],
+    [
+     "mia",
+     "Half and half. The D C F says forty-eight, comps say forty, and I average them. I'll show you both, line by line, in a few slides."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "THE CALL",
+   "v": "cover",
+   "vd": {
+    "bear": 18,
+    "today": 31,
+    "target": 44,
+    "bull": 62,
+    "weighted": 43
+   }
+  },
+  {
+   "h": "Company snapshot",
+   "p": [
+    "Sells clip-on sensors that spot power-line faults, plus the yearly software that reads them. 340 utility customers."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 0,
+    "cols": [
+     "Snapshot",
+     "Value",
+     "Where it comes from"
+    ],
+    "rows": [
+     [
+      "Share price",
+      "$31.00",
+      "Market close, pitch date"
+     ],
+     [
+      "Shares outstanding",
+      "38.7M",
+      "10-K cover page"
+     ],
+     [
+      "Market cap",
+      "$1.20B",
+      "Price x shares"
+     ],
+     [
+      "Net cash",
+      "$80M",
+      "Balance Sheet: cash $95M less debt $15M"
+     ],
+     [
+      "Enterprise value (EV)",
+      "$1.12B",
+      "Market cap less net cash"
+     ],
+     [
+      "Revenue, last 12 months",
+      "$214M",
+      "Income Statement, row 7"
+     ],
+     [
+      "Recurring software share",
+      "70%",
+      "10-K, revenue by type note"
+     ],
+     [
+      "Analysts covering",
+      "3",
+      "Not followed by most funds"
+     ]
+    ],
+    "hl": [
+     4,
+     1
+    ],
+    "src": "Sample numbers. EV = market cap minus net cash. Real snapshot pulls from the 10-K cover page, balance sheet and revenue note."
+   },
+   "lines": [
+    [
+     "mia",
+     "Quick snapshot. About a one point two billion dollar company. It has eighty million dollars more cash than debt, so the enterprise value is around one point one two billion."
+    ],
+    [
+     "mia",
+     "Revenue over the last twelve months was two hundred fourteen million, and seventy percent of that is software subscriptions."
+    ],
+    [
+     "ava",
+     "Mia, is that seventy percent actually a subscription, or is some of it one-off installation work they're counting as software?"
+    ],
+    [
+     "mia",
+     "Fair question. I checked the revenue note in the ten-K. Installation is booked separately, as hardware. The seventy percent is only the annual software contracts."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "SNAPSHOT"
+  },
+  {
+   "h": "Thesis 1: customers keep spending more each year",
+   "p": [
+    "Net revenue retention of 118%: a utility that paid $100 last year pays $118 this year.",
+    "Average software revenue per sensor up from $410 to $520 in 2 years as utilities add modules."
+   ],
+   "t": [
+    [
+     "118%",
+     "net retention"
+    ],
+    [
+     "97%",
+     "renewal rate"
+    ],
+    [
+     "$410 to $520",
+     "software $ per sensor"
+    ]
+   ],
+   "lines": [
+    [
+     "mia",
+     "Thesis point one. Existing customers spend more every year. Net revenue retention is one hundred eighteen percent. That means a utility paying a hundred dollars last year is paying a hundred and eighteen this year, with no new customers needed."
+    ],
+    [
+     "mia",
+     "Why? Utilities keep adding modules like wildfire risk scoring and outage forecasting. Software revenue per sensor went from four hundred ten dollars to five hundred twenty in two years."
+    ],
+    [
+     "theo",
+     "Did that hold up in the weak year? Retention numbers usually look great right up until a downturn."
+    ],
+    [
+     "mia",
+     "It did. The lowest it's been in the last five years was one hundred eleven percent. That was twenty twenty-three, when utility budgets got squeezed."
+    ]
+   ],
+   "src": "Sample numbers. Real source: the 10-K's key metrics section (net revenue retention, renewal rate) and the earnings call transcript.",
+   "k": "THESIS 1 OF 3",
+   "v": "nrr"
+  },
+  {
+   "h": "Thesis 2: margins are about to inflect",
+   "p": [
+    "Software is now the bigger share of sales, and its gross margin is about 80% vs 30% on hardware.",
+    "Our model: EBITDA margin from 14% to 26% by FY2028, and free cash flow from $14M to $56M."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 3,
+    "cols": [
+     "$ millions",
+     "FY2024A",
+     "FY2025A",
+     "FY2026E",
+     "FY2027E",
+     "FY2028E"
+    ],
+    "rows": [
+     [
+      "Revenue",
+      "172",
+      "214",
+      "252",
+      "297",
+      "345"
+     ],
+     [
+      "Growth",
+      "24%",
+      "24%",
+      "18%",
+      "18%",
+      "16%"
+     ],
+     [
+      "Gross margin",
+      "56%",
+      "58%",
+      "61%",
+      "63%",
+      "65%"
+     ],
+     [
+      "EBITDA",
+      "15",
+      "30",
+      "48",
+      "68",
+      "90"
+     ],
+     [
+      "EBITDA margin",
+      "9%",
+      "14%",
+      "19%",
+      "23%",
+      "26%"
+     ],
+     [
+      "Free cash flow",
+      "-2",
+      "14",
+      "26",
+      "41",
+      "56"
+     ]
+    ],
+    "hl": [
+     4,
+     5
+    ],
+    "src": "Sample. A = actual (10-K), E = our estimate. Margins rise because software (80% gross margin) grows faster than hardware (30%). Model tab: Cash Flow."
+   },
+   "lines": [
+    [
+     "mia",
+     "Thesis point two, and this is the one I care most about. Software has roughly an eighty percent gross margin, and hardware is about thirty. As software becomes a bigger piece of the pie, every dollar of revenue gets more profitable."
+    ],
+    [
+     "mia",
+     "In my model, the E B I T D A margin goes from fourteen percent this year to twenty-six percent by twenty twenty-eight. And free cash flow goes from fourteen million to fifty-six million."
+    ],
+    [
+     "rosa",
+     "Mia, that's a lot of improvement in three years. What are you assuming for hardware? If sensor sales slow down, doesn't that hurt?"
+    ],
+    [
+     "mia",
+     "It actually helps the margin, because hardware is the low-margin piece. What would hurt is if software growth slows. That's the number I'll be watching every quarter."
+    ]
+   ],
+   "src": "Sample numbers.",
+   "k": "THESIS 2 OF 3"
+  },
+  {
+   "h": "Thesis 3: the next two years are already signed",
+   "p": [
+    "Signed-but-not-yet-billed contracts (RPO) of $310M, up 31% in a year: about 1.5 years of revenue.",
+    "$10.5B federal grid-resilience program pays up to half of qualifying sensor projects."
+   ],
+   "t": [
+    [
+     "$310M",
+     "signed backlog"
+    ],
+    [
+     "+31%",
+     "backlog growth"
+    ],
+    [
+     "1.5 yrs",
+     "of revenue"
+    ]
+   ],
+   "lines": [
+    [
+     "mia",
+     "Thesis point three. A lot of the next two years is already signed. Kestrel has three hundred ten million dollars of contracts that are signed but not billed yet. That's up thirty-one percent from last year, and it's about a year and a half of revenue."
+    ],
+    [
+     "mia",
+     "On top of that, there's a big federal grid program that pays up to half the cost of projects like these. Utilities that were on the fence now have a reason to say yes."
+    ],
+    [
+     "quinn",
+     "Isn't the grant money already priced in, though? Everybody knows about that program."
+    ],
+    [
+     "mia",
+     "The big names, sure. But for Kestrel, two of the three analysts don't include any grant-funded orders in their numbers. I counted them, and they're already in the backlog."
+    ]
+   ],
+   "src": "Sample numbers. Real sources: RPO in the 10-K revenue note. Grid program: U.S. Department of Energy grid resilience grants (energy.gov).",
+   "k": "THESIS 3 OF 3",
+   "v": "rpo"
+  },
+  {
+   "h": "What the market is missing",
+   "p": [
+    "Street models 12% growth and flat margins, and so values KGS like a hardware company.",
+    "On our numbers it trades at 16.5x next year's EBITDA vs 21x for peers. On Street numbers it looks fairly priced, which is why it's cheap."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 6,
+    "cols": [
+     "FY2027 estimate",
+     "Street (3 analysts)",
+     "Ours",
+     "Why we differ"
+    ],
+    "rows": [
+     [
+      "Revenue",
+      "$268M",
+      "$297M",
+      "Backlog +31%, retention 118%"
+     ],
+     [
+      "Revenue growth",
+      "12%",
+      "18%",
+      "Street ignores grant orders"
+     ],
+     [
+      "EBITDA",
+      "$55M",
+      "$68M",
+      "Software mix lifts margin"
+     ],
+     [
+      "EBITDA margin",
+      "20.5%",
+      "23%",
+      "Software 80% vs hardware 30%"
+     ],
+     [
+      "EV / EBITDA",
+      "20.4x",
+      "16.5x",
+      "Peers trade at 21x"
+     ]
+    ],
+    "hl": [
+     4,
+     2
+    ],
+    "src": "Sample. 'Street' = average of covering analysts' estimates (real source: a data provider or the analysts' reports). EV / EBITDA = $1,120M / FY2027 EBITDA."
+   },
+   "lines": [
+    [
+     "mia",
+     "So, what's the market missing? The three analysts who cover it model twelve percent growth and flat margins. On those numbers, the stock looks fairly priced, at about twenty times E B I T D A."
+    ],
+    [
+     "mia",
+     "On my numbers, it's sixteen and a half times, while similar companies trade at twenty-one. The gap between us and the Street is the whole opportunity."
+    ],
+    [
+     "ava",
+     "So what makes you think you're right and they're wrong? Three analysts versus one model."
+    ],
+    [
+     "mia",
+     "Two things they leave out: the backlog growing thirty-one percent, and grant-funded orders. Both come straight from the ten-K. If the next two quarters land near my numbers, they'll have to raise their estimates."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "VARIANT PERCEPTION"
+  },
+  {
+   "h": "Valuation: how we get to $44",
+   "p": [
+    "50% DCF + 50% comps."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 5,
+    "cols": [
+     "Method",
+     "Key inputs",
+     "Value / share",
+     "Weight"
+    ],
+    "rows": [
+     [
+      "DCF",
+      "10.5% discount rate, 3% long-run growth",
+      "$48",
+      "50%"
+     ],
+     [
+      "Comps",
+      "21x peer EV/EBITDA on FY27 $68M, + $106M cash",
+      "$40",
+      "50%"
+     ],
+     [
+      "Blended price target",
+      "",
+      "$44",
+      "100%"
+     ],
+     [
+      "Upside vs $31",
+      "",
+      "+42%",
+      ""
+     ],
+     [
+      "DCF if discount rate 11.5%",
+      "",
+      "$42",
+      ""
+     ],
+     [
+      "DCF if discount rate 9.5%",
+      "",
+      "$54",
+      ""
+     ]
+    ],
+    "hl": [
+     2,
+     2
+    ],
+    "src": "Sample. Comps: 21 x $68M = $1,428M EV, plus $106M net cash next year = $1,534M, divided by 38.7M shares = $39.6. DCF tab: 2026-2032 free cash flow discounted at 10.5%."
+   },
+   "lines": [
+    [
+     "mia",
+     "Here's the math behind forty-four. The D C F uses a ten and a half percent discount rate and three percent long-run growth, and gets forty-eight dollars."
+    ],
+    [
+     "mia",
+     "For comps, I take the twenty-one times multiple similar companies trade at, apply it to my twenty twenty-seven E B I T D A, add the cash, and divide by shares. That's about forty. Average them, and you get forty-four."
+    ],
+    [
+     "theo",
+     "How sensitive is the D C F? Move the discount rate one point and what happens?"
+    ],
+    [
+     "mia",
+     "At eleven and a half percent, it drops to forty-two. At nine and a half, it's fifty-four. So even the tougher assumption still leaves about a third of upside."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "VALUATION"
+  },
+  {
+   "h": "Catalysts: what moves the stock, and when",
+   "p": [
+    "Each one is a date when we find out whether the thesis is working."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 0,
+    "cols": [
+     "When",
+     "Catalyst",
+     "What we want to see"
+    ],
+    "rows": [
+     [
+      "Mar 2027",
+      "Q4 earnings + 2027 guidance",
+      "Guide above $260M revenue, positive FCF"
+     ],
+     [
+      "Apr 2027",
+      "Texas utility contract award",
+      "Kestrel wins (biggest open bid, ~$40M)"
+     ],
+     [
+      "Jun 2027",
+      "Russell index reconstitution",
+      "Gets added; index funds have to buy"
+     ],
+     [
+      "Aug 2027",
+      "Q2 earnings",
+      "Net retention still 115% or higher"
+     ],
+     [
+      "Sep 2027",
+      "First investor day",
+      "Long-term margin target of 25% or more"
+     ]
+    ],
+    "hl": [
+     1,
+     1
+    ],
+    "src": "Sample dates. Real sources: company investor-relations calendar, FTSE Russell reconstitution schedule, state utility commission dockets."
+   },
+   "lines": [
+    [
+     "mia",
+     "Catalysts. In March, Q4 earnings and next year's guidance. I want to see them guide above two hundred sixty million in revenue."
+    ],
+    [
+     "mia",
+     "In April, a big Texas utility awards its sensor contract, about forty million dollars. Then in June, the Russell index rebalance. If Kestrel gets added, index funds have to buy it."
+    ],
+    [
+     "quinn",
+     "And if they lose the Texas deal? That's the one everyone will be watching."
+    ],
+    [
+     "mia",
+     "Then I'd take about three dollars off the target. It's upside to my numbers, not something I'm counting on. My forty-four doesn't assume they win it."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "CATALYSTS"
+  },
+  {
+   "h": "Risks, and what limits each one",
+   "p": [
+    "Biggest risk: one utility is 22% of revenue. Its contract runs to 2029, and the next 4 customers are under 6% each."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 7,
+    "cols": [
+     "Risk",
+     "What limits it",
+     "Thesis breaks if"
+    ],
+    "rows": [
+     [
+      "One customer = 22% of revenue",
+      "Contract runs to 2029",
+      "They don't renew"
+     ],
+     [
+      "Big rival bundles sensors free",
+      "Kestrel software works on any sensor",
+      "Retention falls below 105%"
+     ],
+     [
+      "Chip shortage hits sensors",
+      "Two suppliers, 6 months of stock",
+      "Gross margin drops 3+ points"
+     ],
+     [
+      "Small-cap sell-off",
+      "Size small, 2.5% max",
+      "(market risk, not thesis)"
+     ],
+     [
+      "Only 3 analysts, low trading",
+      "$9M traded a day; we buy over 3 days",
+      "(liquidity, not thesis)"
+     ]
+    ],
+    "hl": [
+     0,
+     2
+    ],
+    "src": "Sample. Real source: 10-K Item 1A risk factors and the customer concentration note."
+   },
+   "lines": [
+    [
+     "mia",
+     "Risks. The big one is that a single utility is twenty-two percent of revenue. The contract runs to twenty twenty-nine, and nobody else is above six percent. But if they leave, the thesis breaks."
+    ],
+    [
+     "rosa",
+     "How bad is that, in dollars? Walk me through the downside if they don't renew."
+    ],
+    [
+     "mia",
+     "Revenue drops by about a fifth, margins fall back, and I think the stock goes to around eighteen dollars. That's my bear case."
+    ],
+    [
+     "theo",
+     "And a big competitor giving sensors away for free?"
+    ],
+    [
+     "mia",
+     "Kestrel's software runs on other companies' sensors too, so they don't lose the software customer. I'd sell if retention fell below one hundred five percent. That would tell me the competition is winning."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "RISKS"
+  },
+  {
+   "h": "Scenarios: weighting the outcomes",
+   "p": [
+    "Supporting math, not the thesis. Probability-weighted value: $43."
+   ],
+   "sheet": {
+    "tabs": [
+     "Start Here",
+     "Income Statement",
+     "Balance Sheet",
+     "Cash Flow",
+     "Revenue Build",
+     "DCF",
+     "Comps",
+     "Scenarios"
+    ],
+    "on": 7,
+    "cols": [
+     "Case",
+     "What happens",
+     "Price",
+     "Chance"
+    ],
+    "rows": [
+     [
+      "Bull",
+      "Wins Texas, growth 22%, 24x",
+      "$62",
+      "25%"
+     ],
+     [
+      "Base",
+      "Our model, 21x peer multiple",
+      "$44",
+      "55%"
+     ],
+     [
+      "Bear",
+      "Top customer leaves, growth 5%, 12x",
+      "$18",
+      "20%"
+     ],
+     [
+      "Weighted value",
+      "0.25x62 + 0.55x44 + 0.20x18",
+      "$43",
+      "100%"
+     ]
+    ],
+    "hl": [
+     3,
+     2
+    ],
+    "src": "Sample. Weighted value = sum of each price x its chance. Scenarios tab."
+   },
+   "lines": [
+    [
+     "mia",
+     "Last piece of math. Bull case, sixty-two dollars, if they win Texas and growth speeds up. Base case is my forty-four. Bear case, eighteen, if the top customer walks."
+    ],
+    [
+     "mia",
+     "I give those twenty-five, fifty-five, and twenty percent odds. Weighted together, that's about forty-three dollars, so it lines up with the target."
+    ],
+    [
+     "rosa",
+     "Where do the odds come from? Twenty percent on the bear case feels like a guess."
+    ],
+    [
+     "mia",
+     "It's a judgment call, and I'll own that. It's based on the contract running another three years and their ninety-seven percent renewal rate. Even at thirty percent, the weighted value is still about forty."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "SCENARIOS"
+  },
+  {
+   "h": "Recommendation: Outperform, $44 target, size 2.5%",
+   "p": [
+    "Mia's size proposal, checked by Rosa: 2.5% of the fund ($2,500), paid for from the SPY core. In the bear case that loses about $1,050, or 1% of the fund.",
+    "We sell or review if retention drops below 105%, the top customer doesn't renew, or free cash flow turns negative 2 quarters in a row."
+   ],
+   "t": [
+    [
+     "Outperform",
+     "rating"
+    ],
+    [
+     "$44",
+     "target"
+    ],
+    [
+     "2.5%",
+     "proposed size"
+    ],
+    [
+     "You decide",
+     "add, watch, pass"
+    ]
+   ],
+   "lines": [
+    [
+     "mia",
+     "So, my recommendation: Outperform, with a twelve-month target of forty-four dollars. Three reasons. Customers keep spending more, margins are about to jump, and the next two years are mostly signed already."
+    ],
+    [
+     "rosa",
+     "And what size are you proposing, Mia? What do we lose if the bear case hits?"
+    ],
+    [
+     "mia",
+     "Two and a half percent, so twenty-five hundred dollars out of the S P Y core. If the bear case hits, that's about a thousand fifty dollar loss. Around one percent of the fund. And I'd sell if retention drops under one hundred five percent, the top customer doesn't renew, or cash flow turns negative two quarters in a row."
+    ],
+    [
+     "mia",
+     "That's the pitch, Jake. Your call."
+    ]
+   ],
+   "src": "Sample company, sample numbers. A real pitch cites SEC EDGAR filings by form, year and page (10-K, 10-Q, earnings call).",
+   "k": "RECOMMENDATION",
+   "v": "rec"
+  }
+ ],
+ "answers": [
+  [
+   [
+    "mia",
+    "Mm. So it's half D C F, half comps. The D C F, with a ten and a half percent discount rate, gives forty-eight. Comps, at twenty-one times next year's E B I T D A plus cash, give about forty. I average them for forty-four."
+   ],
+   [
+    "mia",
+    "It's all in the model's DCF and Comps tabs if you want to change any of the inputs."
+   ]
+  ],
+  [
+   [
+    "mia",
+    "Honestly? Three things. The big customer not renewing. Retention dropping under one hundred five percent. Or two quarters in a row of negative free cash flow."
+   ],
+   [
+    "mia",
+    "If any of those happen, the thesis is broken and I'd tell you to sell, even if the stock hasn't moved yet."
+   ]
+  ],
+  [
+   [
+    "mia",
+    "Mm. I'd go with two and a half percent. That's twenty-five hundred dollars out of the S P Y core. If the bear case hits, you lose about a thousand fifty, around one percent of the fund."
+   ],
+   [
+    "mia",
+    "You can go smaller, or up to our three percent small-cap limit. It's your call."
+   ]
+  ]
+ ],
+ "decide": {
+  "Add": [
+   [
+    "mia",
+    "Great. It's logged, and it fits inside our limits. I'll flag it right away if any of my sell triggers hit."
+   ]
+  ],
+  "Watch": [
+   [
+    "mia",
+    "Fair. I'll come back after March earnings. If they guide above two sixty, I'll pitch it again."
+   ]
+  ],
+  "Pass": [
+   [
+    "mia",
+    "Totally fine. Passing is a decision too. Quinn will still track it, so we'll know if we missed something."
+   ]
+  ],
+  "fallback": [
+   [
+    "mia",
+    "Mm, good question. In the real app I'd go back to the model and the filings and answer that properly. This preview only knows the three questions on the buttons, so try one of those."
+   ]
+  ]
+ },
+ "id": "sample-KGS",
+ "ticker": "KGS",
+ "company": "Kestrel Grid Systems",
+ "date": "2026-12-18",
+ "analyst": "mia",
+ "sample": true,
+ "sample_note": "Made-up company with invented numbers, from the design kit, to show the format. Real pitches use real companies and cite SEC filings.",
+ "questions": [
+  "What's the $44 target based on?",
+  "What would make you wrong?",
+  "How big should it be?"
+ ],
+ "meta": {
+  "rating": "Outperform",
+  "target": 44,
+  "price": 31,
+  "upside": 0.4193548387096775,
+  "label": "Analyst view, for learning, not advice",
+  "market_cap": 1200000000.0,
+  "cap_class": "small",
+  "company_line": "Kestrel sells clip-on sensors that spot power-line faults, plus yearly software. 340 utility customers, $214M revenue, 70% recurring, $80M net cash, only 3 analysts.",
+  "thesis": [
+   "Customers spend 18% more each year (NRR 118%).",
+   "EBITDA margin 14% to 26% by FY28; free cash flow $14M to $56M.",
+   "$310M already signed (RPO), up 31%."
+  ],
+  "misses": "The Street models 12% growth; we see 18%. It trades at 16.5x EBITDA while peers sit at 21x, so the gap closes if growth shows up.",
+  "target_build": {
+   "dcf": 48,
+   "comps": 40,
+   "w_dcf": 0.5,
+   "text": "Half DCF ($48), half comps ($40). Both need the margin story to hold."
+  },
+  "catalysts": [
+   {
+    "date": "Mar 2027",
+    "what": "Q4 guide above $260M"
+   },
+   {
+    "date": "Apr",
+    "what": "Texas contract"
+   },
+   {
+    "date": "Jun",
+    "what": "Russell index rebalance"
+   },
+   {
+    "date": "Aug",
+    "what": "Q2 NRR 115%+"
+   },
+   {
+    "date": "Sep",
+    "what": "investor day"
+   }
+  ],
+  "sell_if": [
+   "NRR falls below 105%.",
+   "The top customer (22% of revenue) doesn't renew.",
+   "Two quarters in a row of negative free cash flow."
+  ],
+  "scenarios": {
+   "bull": {
+    "price": 62,
+    "p": 0.25
+   },
+   "base": {
+    "price": 44,
+    "p": 0.55
+   },
+   "bear": {
+    "price": 18,
+    "p": 0.2
+   },
+   "weighted": 43.3
+  },
+  "size": {
+   "pct": 0.025,
+   "dollars": 2500,
+   "bear_loss": -1048,
+   "cap": 0.03,
+   "room": 0.35,
+   "why": [
+    "medium conviction",
+    "it swings about twice as much as SPY",
+    "trades about $9M a day"
+   ]
+  }
+ }
+}

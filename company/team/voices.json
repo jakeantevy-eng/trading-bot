@@ -1,0 +1,11 @@
+{
+ "_": "data: one fixed voice per person (Pitch room). engine: chatterbox (main) or kokoro (fast fallback); Jake can switch per person in the app. Chatterbox clones ref with a fixed seed; Quinn and Theo are pitched down ~2 semitones.",
+ "chatterbox": {"temperature": 0.6, "exaggeration": 0.5, "cfg_weight": 0.5, "atempo": 0.92},
+ "people": {
+  "mia":   {"engine": "chatterbox", "ref": "company/voice/refs/one_mia.wav",  "seed": 101, "pitch_down": false, "kokoro": "af_heart"},
+  "ava":   {"engine": "chatterbox", "ref": "company/voice/refs/one_ex02.wav", "seed": 202, "pitch_down": false, "kokoro": "bf_emma"},
+  "rosa":  {"engine": "chatterbox", "ref": "company/voice/refs/one_ex04.wav", "seed": 303, "pitch_down": false, "kokoro": "af_bella"},
+  "quinn": {"engine": "chatterbox", "ref": "company/voice/refs/one_ex01.wav", "seed": 404, "pitch_down": true,  "kokoro": "am_puck"},
+  "theo":  {"engine": "kokoro", "ref": "company/voice/refs/one_ex03.wav", "seed": 505, "pitch_down": true,  "kokoro": "bm_george"}
+ }
+}

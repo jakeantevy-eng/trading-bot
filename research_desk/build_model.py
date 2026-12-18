@@ -1,7 +1,7 @@
 """Research desk: build a learning model (Excel) for one company from free SEC EDGAR data.
 
-Usage:  uv run python research_desk/build_model.py AAPL
-Output: research_desk/models/AAPL_model.xlsx
+Usage:  uv run python research_desk/build_model.py AAPL [--peers MSFT,GOOGL,META,AMZN,ORCL]
+Output: research_desk/models/AAPL_model.xlsx  (with --peers: also a Comps tab)
 
 Reads only free SEC data (company list + "company facts"), at most 10 requests a second,
 cached in data/sec_cache/. Never invents a number: anything the SEC data lacks is left blank
@@ -611,7 +611,8 @@ def ratio_lines() -> list[Line]:
     ]
 
 
-def build(co: Company, out: Path) -> Path:
+def build(co: Company, out: Path, peers: list[Company] | None = None,
+          prices: dict[str, tuple[float, str]] | None = None) -> Path:
     wb = Workbook()
     wb.remove(wb.active)  # type: ignore[arg-type]
     sheets = {"IS": is_lines(), "BS": bs_lines(), "CF": cf_lines(), "R": ratio_lines()}
@@ -639,6 +640,8 @@ def build(co: Company, out: Path) -> Path:
     write_lines(ws, co, "R", sheets["R"], rows, "E")
     build_dcf(wb.create_sheet("DCF"), co, rows)
     build_learn(wb.create_sheet("Learn"))
+    if peers is not None:
+        build_comps(wb.create_sheet("Comps"), co, peers, prices or {})
     build_start(start, co)
     wb.calculation.fullCalcOnLoad = True
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -947,16 +950,141 @@ def build_start(ws: Worksheet, co: Company) -> None:
             c.fill = HEAD_FILL
 
 
+
+# ---------------------------------------------------------------- Comps tab (FUND PIVOT)
+COMP_COLS = ["Company", "Ticker", "Price ($)", "Shares (m)", "Market cap ($m)", "Cash + inv. ($m)",
+             "Debt ($m)", "Enterprise value ($m)", "Revenue ($m)", "Revenue last yr ($m)",
+             "Revenue growth", "Operating income ($m)", "D&A ($m)", "EBITDA ($m)",
+             "Operating margin", "Net income ($m)", "P/E (x)", "EV/EBITDA (x)", "Source"]
+
+
+def comp_inputs(c: Company) -> dict[str, float | None]:
+    d = c.data
+
+    def last(k: str, i: int = -1) -> float | None:
+        v = d[k][i] if k in d and len(d[k]) >= abs(i) else None
+        return None if v is None else float(v)
+
+    cash = sum(v for v in (last("cash"), last("sti"), last("lti")) if v is not None)
+    debt = sum(v for v in (last("std"), last("ltd")) if v is not None)
+    return {"shares": c.cover_shares, "cash": cash, "debt": debt, "rev": last("rev"),
+            "rev_prev": last("rev", -2), "op": last("opinc"), "da": last("da"),
+            "ni": last("ni10k")}
+
+
+def build_comps(ws: Worksheet, co: Company, peers: list[Company],
+                prices: dict[str, tuple[float, str]]) -> None:
+    """The company vs 5 similar companies: P/E, EV/EBITDA, growth and margin, all as formulas
+    from blue inputs (SEC 10-K numbers, plus prices from read-only market data)."""
+    header(ws, "Comps: how the market values similar companies",
+           "Blue = typed from each company's latest 10-K (SEC EDGAR) or the last market close. "
+           "Black = formulas. Medians ignore the company itself. $ in millions.", None,
+           COMP_COLS, [26, 8, 11, 11, 14, 13, 11, 14, 12, 13, 10, 13, 10, 11, 10, 12, 9, 11, 60])
+    rows = [co] + peers
+    for i, c in enumerate(rows):
+        r = 5 + i
+        v = comp_inputs(c)
+        px, px_day = prices.get(c.ticker, (None, ""))
+        cells: list[tuple[str, Any, str, str | None]] = [
+            ("A", c.name, "General", None), ("B", c.ticker, "General", None),
+            ("C", px, "$#,##0.00", BLUE), ("D", v["shares"], "#,##0.0", BLUE),
+            ("E", f"=IFERROR(C{r}*D{r},\"n/a\")", MONEY, None),
+            ("F", v["cash"], MONEY, BLUE), ("G", v["debt"], MONEY, BLUE),
+            ("H", f"=IFERROR(E{r}-F{r}+G{r},\"n/a\")", MONEY, None),
+            ("I", v["rev"], MONEY, BLUE), ("J", v["rev_prev"], MONEY, BLUE),
+            ("K", f"=IFERROR(I{r}/J{r}-1,\"n/a\")", PCT, None),
+            ("L", v["op"], MONEY, BLUE), ("M", v["da"], MONEY, BLUE),
+            ("N", f"=IFERROR(L{r}+M{r},\"n/a\")", MONEY, None),
+            ("O", f"=IFERROR(L{r}/I{r},\"n/a\")", PCT, None), ("P", v["ni"], MONEY, BLUE),
+            ("Q", f"=IFERROR(IF(P{r}>0,E{r}/P{r},\"n/m\"),\"n/a\")", '0.0"x"', None),
+            ("R", f"=IFERROR(IF(N{r}>0,H{r}/N{r},\"n/m\"),\"n/a\")", '0.0"x"', None),
+            ("S", f"10-K filed {c.latest.filed} ({c.latest.url(c.cik)}); price: close {px_day}"
+             if px else f"10-K filed {c.latest.filed}; price: BLANK (no market data)", "General",
+             GRAY),
+        ]
+        for col, val, fmt, color in cells:
+            cell = ws[f"{col}{r}"]
+            cell.value = round(val, 3) if isinstance(val, float) else val
+            cell.number_format = fmt
+            cell.font = font(color, i == 0 and col in "AB")
+            if val is None and col not in "AB":
+                cell.value = None
+        if i == 0:
+            for col in "ABCDEFGHIJKLMNOPQRS":
+                ws[f"{col}{r}"].fill = SEC_FILL
+    last_r = 4 + len(rows)
+    mr = last_r + 2
+    ws[f"A{mr}"] = "Peer median (excludes the company)"
+    ws[f"A{mr}"].font = font(bold=True)
+    for col, fmt in (("K", PCT), ("O", PCT), ("Q", '0.0"x"'), ("R", '0.0"x"')):
+        c = ws[f"{col}{mr}"]
+        c.value = f"=IFERROR(MEDIAN({col}6:{col}{last_r}),\"n/a\")"
+        c.number_format = fmt
+        c.font = font(bold=True)
+    notes = [
+        ("How to read it: P/E = market cap / net income (what you pay for $1 of profit). "
+        "EV/EBITDA = enterprise value / EBITDA (what you pay for the whole business, debt "
+        "included, per $1 of operating cash profit)."),
+        ("If the company's multiple is far above the peer median, the market expects more growth "
+        "or quality; far below can mean doubts, or an opportunity. It is a range of what you'd "
+        "have to believe, not a verdict."),
+        "n/m = not meaningful (losses or negative EBITDA). Blank = not in the SEC data.",
+    ]
+    for k, t in enumerate(notes):
+        c = ws[f"A{mr + 2 + k}"]
+        c.value = t
+        c.font = font(GRAY)
+
+
+def latest_prices(tickers: list[str]) -> dict[str, tuple[float, str]]:
+    """Last daily close for each ticker (read-only market data, keys from .env)."""
+    try:
+        from alpaca.data.enums import DataFeed
+        from alpaca.data.historical import StockHistoricalDataClient
+        from alpaca.data.requests import StockBarsRequest
+        from alpaca.data.timeframe import TimeFrame
+        from dotenv import dotenv_values
+    except ImportError:
+        return {}
+    from datetime import datetime as dt
+    env = dotenv_values(ROOT / ".env")
+    dc = StockHistoricalDataClient(env.get("ALPACA_API_KEY"), env.get("ALPACA_SECRET_KEY"))
+    try:
+        bars: Any = dc.get_stock_bars(StockBarsRequest(
+            symbol_or_symbols=tickers, timeframe=TimeFrame.Day, feed=DataFeed.IEX,
+            start=dt.now() - timedelta(days=10)))
+    except Exception:  # noqa: BLE001 - prices stay blank (and say so)
+        return {}
+    return {s: (float(bs[-1].close), bs[-1].timestamp.date().isoformat())
+            for s, bs in bars.data.items() if bs}
+
+
+def load_ticker(ticker: str) -> Company:
+    cik, name = cik_for(ticker)
+    return load(ticker, company_facts(cik), cik, name.title() if name.isupper() else name)
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    args = [a for a in argv[1:] if not a.startswith("--peers")]
+    peer_arg = next((a for a in argv[1:] if a.startswith("--peers")), "")
+    if "--peers" in argv[1:]:
+        i = argv.index("--peers")
+        peer_arg = "--peers=" + (argv[i + 1] if i + 1 < len(argv) else "")
+        args = [a for a in args if a != argv[i + 1]] if i + 1 < len(argv) else args
+    if len(args) != 1:
         print(__doc__)
         return 2
-    ticker = argv[1].upper()
-    cik, name = cik_for(ticker)
-    co = load(ticker, company_facts(cik), cik, name.title() if name.isupper() else name)
-    out = build(co, MODELS / f"{ticker}_model.xlsx")
+    ticker = args[0].upper()
+    co = load_ticker(ticker)
+    peers = None
+    prices: dict[str, tuple[float, str]] = {}
+    if peer_arg:
+        names = [x.strip().upper() for x in peer_arg.split("=", 1)[1].split(",") if x.strip()]
+        peers = [load_ticker(x) for x in names]
+        prices = latest_prices([ticker, *names])
+    out = build(co, MODELS / f"{ticker}_model.xlsx", peers, prices)
     print(f"Built {out.relative_to(ROOT)}")
-    print(f"Years: {', '.join(co.years)}  (10-K filed {co.latest.filed}: {co.latest.url(cik)})")
+    print(f"Years: {', '.join(co.years)}  (10-K filed {co.latest.filed}: {co.latest.url(co.cik)})")
     print("Blanks: " + ("; ".join(co.blanks) if co.blanks else "none"))
     return 0
 

@@ -9,6 +9,7 @@ use it), and requests must come from this Mac.
 
 from __future__ import annotations
 
+import json
 import secrets
 import subprocess
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from typing import Any
 
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
-from trading_bot.app import chat, updates, views
+from trading_bot.app import chat, mic, pitch, updates, views, views_fund
 
 STATIC = Path(__file__).resolve().parent / "static"
 HQ_CHAT = "https://claude.ai/code/project/chan_016BVrSQZ4jXmyyk3nyG4MDu"
@@ -45,8 +46,10 @@ def create_app(token: str | None = None, runner: Callable[[list[str]], None] = r
         host = (request.host or "").split(":")[0]
         if host not in ("127.0.0.1", "localhost"):
             abort(403)   # blocks pages that point another name at this Mac
-        if request.path.startswith("/api/") and \
-                request.headers.get("X-SS-Token") != app.config["TOKEN"]:
+        audio = request.method == "GET" and request.path in ("/api/voices/sample",
+                                                             "/api/pitch/audio")
+        sent = request.headers.get("X-SS-Token") or (request.args.get("t") if audio else None)
+        if request.path.startswith("/api/") and sent != app.config["TOKEN"]:
             abort(403)
 
     @app.after_request
@@ -61,6 +64,11 @@ def create_app(token: str | None = None, runner: Callable[[list[str]], None] = r
     @app.get("/")
     def index() -> Response:
         html = (STATIC / "index.html").read_text().replace("__TOKEN__", app.config["TOKEN"])
+        return Response(html, mimetype="text/html")
+
+    @app.get("/pitchroom")
+    def pitchroom() -> Response:
+        html = (STATIC / "pitch.html").read_text().replace("__TOKEN__", app.config["TOKEN"])
         return Response(html, mimetype="text/html")
 
     @app.get("/static/<path:name>")
@@ -81,6 +89,7 @@ def create_app(token: str | None = None, runner: Callable[[list[str]], None] = r
     @app.get("/api/shell")
     def shell() -> Response:
         return j(lambda: {**views.sidebar(), **views.topbar(),
+                          "pipeline": views_fund.current_week(),
                           "unread": sum(t["unread"] for t in chat.threads()),
                           "version_py": updates.fingerprint("py"),
                           "version_web": updates.fingerprint("web"),
@@ -199,6 +208,100 @@ def create_app(token: str | None = None, runner: Callable[[list[str]], None] = r
         views.clear_cache()
         return jsonify({**res, "restart_needed":
                         updates.files_changed_since(app.config["START_PY"])})
+
+    # ------------------------------------------------------------ fund pages (read-only)
+    app.add_url_rule("/api/fund", "fund", lambda: j(views_fund.overview))
+    app.add_url_rule("/api/portfolio", "portfolio", lambda: j(views_fund.portfolio))
+    app.add_url_rule("/api/research", "research", lambda: j(views_fund.research))
+    app.add_url_rule("/api/pipeline", "pipeline",
+                     lambda: j(lambda: views_fund.pipeline(request.args.get("week"))))
+
+    # ------------------------------------------------------------ pitch room
+    app.add_url_rule("/api/pitches", "pitches", lambda: j(lambda: {"pitches": pitch.ids()}))
+
+    @app.get("/api/pitch")
+    def pitch_script() -> Response:
+        pid = request.args.get("id", "")
+        try:
+            p = pitch.load(pid)
+        except (ValueError, OSError):
+            abort(404)
+        return jsonify({**p, "notes": pitch.notes(p), "problems": pitch.problems(p),
+                        "voices_ready": len(list(pitch.audio_dir(pid).glob("s*_*.mp3")))})
+
+    @app.get("/api/pitch/audio")
+    def pitch_audio() -> Response:
+        f = pitch.audio_file(request.args.get("id", ""), request.args.get("f", ""))
+        if f is None:
+            abort(404)
+        return send_from_directory(f.parent, f.name, mimetype="audio/mpeg")
+
+    @app.post("/api/pitch/ask")
+    def pitch_ask() -> Response:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            return jsonify({"lines": pitch.ask(str(body.get("id", "")),
+                                               str(body.get("q", "")))})
+        except (ValueError, OSError) as e:
+            return jsonify({"error": str(e)}), 400  # type: ignore[return-value]
+
+    @app.post("/api/pitch/decide")
+    def pitch_decide() -> Response:
+        body = request.get_json(force=True, silent=True) or {}
+        try:
+            prices: dict[str, float] = {}
+            if not str(body.get("id", "")).startswith("sample"):
+                from trading_bot.company import fund
+                c = fund.daily_closes_adjusted(["SPY"], views.now_ny().date()
+                                               - __import__("datetime").timedelta(days=10))
+                spy = c.get("SPY", {})
+                prices = {"SPY": spy[max(spy)]} if spy else {}
+            return jsonify(pitch.decide(str(body.get("id", "")), str(body.get("choice", "")),
+                                        body.get("size"), str(body.get("reason", "")),
+                                        prices=prices))
+        except (ValueError, OSError) as e:
+            return jsonify({"error": str(e)}), 400  # type: ignore[return-value]
+
+    # ------------------------------------------------------------ mic (records on this Mac)
+    app.add_url_rule("/api/mic/start", "mic_start", lambda: jsonify(mic.start()),
+                     methods=["POST"])
+    app.add_url_rule("/api/mic/stop", "mic_stop", lambda: jsonify(mic.stop()), methods=["POST"])
+    app.add_url_rule("/api/mic/status", "mic_status", lambda: jsonify(mic.status()))
+
+    # ------------------------------------------------------------ voices
+    @app.get("/api/voices")
+    def voices() -> Response:
+        cfg = json.loads((views.ROOT / "company" / "team" / "voices.json").read_text())
+        return jsonify({"people": {k: {"engine": v["engine"]} for k, v in cfg["people"].items()}})
+
+    @app.get("/api/voices/sample")
+    def voice_sample() -> Response:
+        who, eng = request.args.get("who", ""), request.args.get("engine", "")
+        if who not in pitch.NAMES or eng not in ("kokoro", "chatterbox"):
+            abort(404)
+        return send_from_directory(views.ROOT / "data" / "voice_cache" / "samples",
+                                   f"{who}_{eng}.mp3", mimetype="audio/mpeg")
+
+    @app.post("/api/voices")
+    def voice_pick() -> Response:
+        body = request.get_json(force=True, silent=True) or {}
+        who, eng = str(body.get("who", "")), str(body.get("engine", ""))
+        if who not in pitch.NAMES or eng not in ("kokoro", "chatterbox"):
+            return jsonify({"error": "unknown voice"}), 400  # type: ignore[return-value]
+        f = views.ROOT / "company" / "team" / "voices.json"
+        cfg = json.loads(f.read_text())
+        cfg["people"][who]["engine"] = eng
+        f.write_text(json.dumps(cfg, indent=1))
+        return jsonify({"ok": True})
+
+    # ------------------------------------------------------------ research week on GitHub
+    @app.post("/api/research/next")
+    def research_next() -> Response:
+        r = subprocess.run(["gh", "workflow", "run", "research-week.yml", "-R",
+                            "jakeantevy-eng/swift-steady-research"], capture_output=True,
+                           text=True, timeout=30, check=False)
+        return jsonify({"ok": r.returncode == 0, "text": (r.stderr or r.stdout).strip()[:300]
+                        or "Started: the next research week is running on GitHub."})
 
     @app.post("/api/restart")
     def restart() -> Response:

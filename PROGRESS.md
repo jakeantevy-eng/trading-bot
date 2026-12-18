@@ -134,9 +134,14 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   through Claude Code with per-role permissions (live-tested: .env decoy never read), 8 group
   chats, daily posts at 4:20 PM via launchd, self-update (git pull --ff-only when clean).
   All 33 old features kept (company/app/FEATURES.md). Old Streamlit app in legacy/.
-- Next (Jake's list): watch Fri 2026-12-18 first cloud day (Rosa and Quinn post at 4:20 PM in
-  the app, HQ memo at 4:30 PM); then Part D (nightly practice runs, QuantConnect), which Theo
-  needs.
+- 2026-12-18 TEAM VOICE (headline + short paragraphs + Next), FUND PIVOT (mandate, $100k
+  paper model portfolio 100% SPY, roles/titles/groups/rhythm, Comps tab, deck + portfolio summary)
+  and PITCH ROOM (niche screen, pitch rules, 3D room in the app with voices, questions, mic,
+  decisions; private repo jakeantevy-eng/swift-steady-research with the research-week workflow).
+- Open: Jake adds CLAUDE_CODE_OAUTH_TOKEN to the research repo (claude setup-token) so the
+  research week can run; Jake allows the mic (and Documents access) for Swift & Steady; Jake
+  picks the first niche company (Mia's list in the Research chat); Part D (practice runs) still
+  to build for Theo.
 - Cost facts (checked 2026-12-12): SEC fee $20.60 per $1M sold (sec.gov fee advisory 2026-2);
   FINRA TAF $0.000195/share sold, cap $9.79 (FINRA 2026 schedule; a Q4-2026 pause was proposed,
   not confirmed, so we still charge it); CAT $0.000001/3 per share both sides; Alpaca rounds

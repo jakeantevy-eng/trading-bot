@@ -44,6 +44,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
  <key>LSMinimumSystemVersion</key><string>12.0</string>
  <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
  <key>NSHighResolutionCapable</key><true/>
+ <key>NSMicrophoneUsageDescription</key><string>Swift &amp; Steady uses the mic so you can ask Mia questions out loud.</string>
  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
@@ -51,7 +52,7 @@ codesign --force --deep -s - "$APP" >/dev/null 2>&1 || true
 touch "$APP"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" >/dev/null 2>&1 || true
 
-echo "4/4 daily team posts (launchd, weekdays 4:20 PM, Fri 4:30 PM, Sat 9:00 AM)"
+echo "4/4 team posts (launchd: Sunday 6 PM rundown + risk check; first Saturday 9 AM letter + lab note)"
 PL="$HOME/Library/LaunchAgents/com.jake.swiftsteady.daily.plist"
 mkdir -p "$BOT/logs"
 cat > "$PL" <<PLIST
@@ -63,12 +64,7 @@ cat > "$PL" <<PLIST
  <key>WorkingDirectory</key><string>$BOT</string>
  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
  <key>StartCalendarInterval</key><array>
-  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>20</integer></dict>
-  <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>20</integer></dict>
-  <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>20</integer></dict>
-  <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>20</integer></dict>
-  <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>20</integer></dict>
-  <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
   <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
  </array>
  <key>StandardOutPath</key><string>$BOT/logs/daily_posts.log</string>

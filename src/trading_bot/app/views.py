@@ -367,7 +367,11 @@ def swift(day: str | None = None) -> dict[str, Any]:
 
 def models() -> list[dict[str, Any]]:
     out = []
-    for m in sorted(MODELS.glob("*_model.xlsx")):
+    seen: set[str] = set()
+    for m in sorted([*MODELS.glob("*_model.xlsx"), *(ROOT / "research" / "models").glob("*_model.xlsx")]):
+        if m.name in seen:
+            continue
+        seen.add(m.name)
         ticker = m.name.split("_")[0]
         facts_file = MODELS / f"{ticker}_facts.json"
         facts = json.loads(facts_file.read_text()) if facts_file.exists() else {}
@@ -461,7 +465,13 @@ def learn() -> dict[str, Any]:
     return {"weeks": [{"n": i + 1, "title": w, "done": i + 1 in done}
                       for i, w in enumerate(L.WEEKS)],
             "history": history,
-            "excel": EXCEL_GUIDE.read_text() if EXCEL_GUIDE.exists() else ""}
+            "excel": EXCEL_GUIDE.read_text() if EXCEL_GUIDE.exists() else "",
+            "glossary": _glossary()}
+
+
+def _glossary() -> list[dict[str, str]]:
+    from trading_bot.app.views_fund import glossary
+    return glossary()
 
 
 def save_weeks(weeks: list[int]) -> dict[str, Any]:

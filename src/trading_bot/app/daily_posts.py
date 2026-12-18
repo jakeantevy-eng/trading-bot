@@ -21,25 +21,22 @@ from trading_bot.strategy.base import NY
 
 STATE = R.PRIVATE / "daily_posts.json"
 PY = sys.executable
-GROUP_OF = {"quinn": "g-trading", "rosa": "g-risk", "theo": "g-testing", "mia": "g-portfolio",
-            "hq-memo": "g-hq"}
+GROUP_OF = {"quinn": "g-markets", "rosa": "g-portfolio", "theo": "g-botlab", "hq-memo": "g-hq"}
 
 
 def due(now: datetime) -> list[tuple[str, str]]:
-    """(role, day) tasks that should exist by now: today, plus yesterday if it was missed."""
+    """(role, day) tasks that should exist by now (today, or yesterday if it was missed).
+    FUND PIVOT rhythm: Sunday 6 PM Quinn's rundown and Rosa's weekly risk check; first weekend
+    of the month: HQ's monthly letter and Theo's Bot lab note. (The old daily trading posts
+    are off.)"""
     out = []
     for back in (1, 0):
         d = now.date() - timedelta(days=back)
-        end_of_day = back == 1
-        hm = (now.hour, now.minute)
-        if d.weekday() < 5 and (end_of_day or hm >= (16, 20)):
+        late = back == 1 or (now.hour, now.minute) >= (18, 0)
+        if d.weekday() == 6 and late:
             out += [("quinn", d.isoformat()), ("rosa", d.isoformat())]
-        if d.weekday() == 4 and (end_of_day or hm >= (16, 30)):
-            out.append(("hq-memo", d.isoformat()))
-        if d.weekday() == 5 and (end_of_day or hm >= (9, 0)):
-            out.append(("theo", d.isoformat()))
-            if d.day <= 7:
-                out.append(("mia", d.isoformat()))
+        if R.first_weekend(d) and d.weekday() == 5 and (back == 1 or now.hour >= 9):
+            out += [("hq-memo", d.isoformat()), ("theo", d.isoformat())]
     return out
 
 
@@ -71,13 +68,22 @@ def run_tool(role: str, day: str) -> tuple[str, list[str]]:
 
 def run_claude_product(role: str, day: str) -> tuple[str, list[str]]:
     """The memo, Theo's test report and Mia's study list are written by the role (Claude)."""
-    ask = {"hq-memo": f"Make this week's HQ memo now and save it as "
-                      f"company/reports/hq/{day}-hq-memo.md. Then reply with its first line.",
-           "theo": f"It's Saturday {day}: make your weekly test report, or if Part D isn't built "
-                   "yet, just say so in two sentences (no file).",
-           "mia": f"It's the first Saturday of the month ({day}): make your monthly product and "
-                  f"save it as company/reports/steady/{day}-mia.md. Then reply with its first "
-                  "line."}[role]
+    path = R.product_path(role, day)
+    rel_path = path.relative_to(R.ROOT)
+    ask = {"quinn": f"It's Sunday {day}: write your weekly market rundown (300 words max, TEAM "
+                    "VOICE) using `uv run python -m trading_bot.company.markets` and `uv run "
+                    f"python -m trading_bot.company.fund` for real numbers. Save it as {rel_path}. "
+                    "Reply with its headline and first paragraph.",
+           "rosa": f"It's Sunday {day}: write your weekly risk check of the model portfolio "
+                   "(concentration, sectors, drawdown vs SPY, overlap with SPY, every mandate "
+                   "limit) using `uv run python -m trading_bot.company.fund`. TEAM VOICE, first "
+                   f"line starts with PASS or FAIL. Save it as {rel_path}. Reply with its "
+                   "headline and first paragraph.",
+           "hq-memo": f"It's the first weekend of the month ({day}): write the monthly letter "
+                      f"(600 words max) and save it as {rel_path}. Reply with its headline.",
+           "theo": f"It's the first weekend of the month ({day}): write your short Bot lab note "
+                   f"and save it as {rel_path}. If Part D isn't built yet, say so in it. "
+                   "Reply with its headline."}[role]
     before = {p: p.stat().st_mtime for p in (R.ROOT / "company" / "reports").glob("*/*")}
     reply = chat.run_claude(chat.command(role, ask, None))
     after = {p: p.stat().st_mtime for p in (R.ROOT / "company" / "reports").glob("*/*")}
@@ -93,12 +99,12 @@ def post(role: str, day: str, text: str, files: list[str]) -> None:
         g = chat.group(gid)
         chat.post("g-hq", role, f"{text.split(chr(10))[0][:160]} (more in {g['name'] if g else gid})",
                   files[:1])
-    verdict = text.split(":")[0] if role == "rosa" else ""
-    notify("Swift & Steady", f"{name}: " + (f"Risk check {verdict}" if verdict else
-                                            {"quinn": "daily ranking is in",
-                                             "hq-memo": "weekly memo is in",
-                                             "theo": "weekly test report",
-                                             "mia": "monthly study list"}[role]))
+    verdict = text.lstrip("*").split(":")[0] if role == "rosa" else ""
+    notify("Swift & Steady", f"{name}: " + (f"Risk check {verdict}" if verdict in ("PASS", "FAIL")
+                                            else {"quinn": "weekly market rundown is in",
+                                                  "rosa": "weekly risk check is in",
+                                                  "hq-memo": "monthly letter is in",
+                                                  "theo": "Bot lab note is in"}[role]))
 
 
 def main(now: datetime | None = None) -> int:
@@ -109,10 +115,7 @@ def main(now: datetime | None = None) -> int:
         if key in state:
             continue
         try:
-            if role in ("quinn", "rosa"):
-                text, files = run_tool(role, day)
-            else:
-                text, files = run_claude_product(role, day)
+            text, files = run_claude_product(role, day)
         except (subprocess.SubprocessError, OSError) as e:
             text, files = f"I couldn't make today's product: {type(e).__name__}.", []
         post(role, day, text, files)

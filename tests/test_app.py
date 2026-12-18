@@ -110,7 +110,8 @@ def test_there_is_no_trade_endpoint_and_only_the_allowed_actions() -> None:
     assert posts == {"/api/refresh", "/api/chat/send", "/api/chat/retry", "/api/chat/read",
                      "/api/chat/group", "/api/open", "/api/copy", "/api/terminal",
                      "/api/hqchat", "/api/learning", "/api/update", "/api/restart",
-                     "/api/focus"}
+                     "/api/focus", "/api/pitch/ask", "/api/pitch/decide", "/api/mic/start",
+                     "/api/mic/stop", "/api/voices", "/api/research/next"}
     for mod in ("api", "views", "chat", "main", "updates", "daily_posts"):
         src = (ROOT / "src" / "trading_bot" / "app" / f"{mod}.py").read_text()
         imports = "\n".join(x for x in src.splitlines()
@@ -145,8 +146,7 @@ def test_pages_have_real_data(offline: None) -> None:
     s = get(c, "/api/swift").get_json()
     assert len(s["strategies"]) == 27 and s["ranking"]["rows"]
     t = get(c, "/api/team").get_json()
-    assert [r["key"] for r in t["roles"]] == ["quinn", "rosa", "theo", "ava", "mia", "hq-memo"]
-    assert all(r["state"] != "late" or r["key"] in ("quinn", "rosa") for r in t["roles"])
+    assert [r["key"] for r in t["roles"]] == ["ava", "mia", "rosa", "quinn", "theo", "hq-memo"]
     learn = get(c, "/api/learn").get_json()
     assert len(learn["weeks"]) == 8 and "Excel" in learn["excel"]
     assert post(c, "/api/learning", {"weeks_done": [1, 3, 99]}).get_json() == {
@@ -174,8 +174,10 @@ def test_each_role_gets_its_own_allowlist(role: str) -> None:
     tools = flags(cmd, "--tools")[0].split(",")
     assert {"Read", "Grep", "Glob"} <= set(allowed)
     writes = [a for a in allowed if a.startswith(("Edit(", "Write("))]
-    assert all(w.split("(")[1].startswith(("./company/reports/**", "./research_desk/output/**"))
-               for w in writes)
+    assert all(w.split("(")[1].startswith(("./company/reports/**", "./research_desk/output/**",
+                                           "./research/memos/**")) for w in writes)
+    for must_not in ("Edit(./research/fund/**)", "Write(./research/fund/**)"):
+        assert must_not in flags(cmd, "--disallowedTools")      # only Jake's decisions edit the fund
     assert any("research_desk/output" in w for w in writes) == (role == "ava")
     bash = [a for a in allowed if a.startswith("Bash(")]
     assert ("Bash" in tools) == bool(bash)
@@ -229,14 +231,15 @@ class FakeClaude:
 
 def test_group_reply_sees_the_thread_and_remembers_the_session(offline: None) -> None:
     fake = FakeClaude()
-    chat.send("g-risk", "Was the risk check ok and how did orb_day do?", fake, background=False)
-    msgs = chat.load("g-risk")["messages"]
+    chat.send("g-portfolio", "Is the risk ok, and how is performance vs SPY?", fake,
+              background=False)
+    msgs = chat.load("g-portfolio")["messages"]
     assert [m["from"] for m in msgs] == ["jake", "rosa", "quinn"]   # lead, then Quinn joins
-    assert "Group chat \"Risk team\"" in fake.calls[0][2]
+    assert "Group chat \"Portfolio & risk\"" in fake.calls[0][2]
     assert "Rosa: Hi Jake!" in fake.calls[1][2]                     # Quinn saw Rosa's reply
-    chat.send("g-risk", "thanks", fake, background=False)
+    chat.send("g-portfolio", "thanks", fake, background=False)
     assert flags(fake.calls[-1], "--resume") == ["sess-1"]
-    assert chat.load("g-risk")["sessions"] == {"rosa": "sess-1", "quinn": "sess-1"}
+    assert chat.load("g-portfolio")["sessions"] == {"rosa": "sess-1", "quinn": "sess-1"}
 
 
 def test_usage_limit_keeps_the_message_and_retry_works(offline: None) -> None:
@@ -267,12 +270,18 @@ def test_groups_can_be_added_changed_and_removed(offline: None) -> None:
 
 
 def test_daily_posts_schedule() -> None:
-    fri_early = datetime(2026, 12, 18, 16, 0, tzinfo=NY)
-    fri_late = datetime(2026, 12, 18, 16, 31, tzinfo=NY)
+    """FUND PIVOT rhythm: Sunday 6 PM rundown + risk check; first Saturday letter + lab note.
+    The old daily trading posts are off."""
+    fri = datetime(2026, 12, 18, 16, 31, tzinfo=NY)
+    sun_early = datetime(2026, 12, 20, 17, 0, tzinfo=NY)
+    sun = datetime(2026, 12, 20, 18, 5, tzinfo=NY)
     sat = datetime(2027, 1, 2, 10, 0, tzinfo=NY)
-    assert daily_posts.due(fri_early) == [("quinn", "2026-12-17"), ("rosa", "2026-12-17")]
-    assert ("hq-memo", "2026-12-18") in daily_posts.due(fri_late)
-    assert {("theo", "2027-01-02"), ("mia", "2027-01-02")} <= set(daily_posts.due(sat))
+    assert daily_posts.due(fri) == []
+    assert daily_posts.due(sun_early) == []
+    assert daily_posts.due(sun) == [("quinn", "2026-12-20"), ("rosa", "2026-12-20")]
+    assert set(daily_posts.due(sat)) == {("hq-memo", "2027-01-02"), ("theo", "2027-01-02")}
+    assert daily_posts.GROUP_OF == {"quinn": "g-markets", "rosa": "g-portfolio",
+                                    "theo": "g-botlab", "hq-memo": "g-hq"}
 
 
 def test_update_is_skipped_when_there_are_local_changes(monkeypatch: pytest.MonkeyPatch) -> None:

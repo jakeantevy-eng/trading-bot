@@ -125,7 +125,7 @@ pages.swift = async () => {
   const d = await api("/api/swift" + (rankDay ? "?day=" + rankDay : "")); if (d.error) return errBox(d.error);
   const t = d.tiles, st = d.status;
   const tabs = [["today", "Today"], ["strategies", "Strategies"], ["ranking", "Ranking"], ["practice", "Practice"]];
-  main.innerHTML = top("Swift desk", "Day trades on the cloud bot · " + d.strategies.length + " strategies", `<span class="chip">${I("cloud", 14)}${esc(shell.cloud ? shell.cloud.text : "")}</span>`) +
+  main.innerHTML = top("Bot lab", "Theo's side project: the day-trading bot keeps paper trading on its own · " + d.strategies.length + " strategies", `<span class="chip">${I("cloud", 14)}${esc(shell.cloud ? shell.cloud.text : "")}</span>`) +
   (st.problem ? `<div class="banner err">${I("alert-triangle", 16)}Couldn't read the paper account: ${esc(st.problem)}</div>` : "") +
   (st.repo_problems.length ? `<div class="banner err">${I("alert-triangle", 16)}Couldn't download some results from GitHub (showing the last copy).</div>` : "") +
   `<div class="grid">
@@ -133,6 +133,7 @@ pages.swift = async () => {
   ${kpi("Trades today", "repeat", "", String(t.trades), `of ${t.limit.toLocaleString()} order limit`, "")}
   ${kpi("Winning strategies", "trophy", "g", `${t.winners} / ${t.total}`, `${Math.round(t.winners / Math.max(1, t.total) * 100)}% green today`, t.winners ? "up" : "")}
   ${t.worst && t.worst.pct < 0 ? kpi("Worst strategy", "trending-down", "d", pct(t.worst.pct), t.worst.label, "dn") : kpi("Worst strategy", "trending-down", "n", "None lost", "no strategy lost money today", "")}
+  <div class="c12 row2"><button class="btn" data-act="nav" data-p="hq">${I("line-chart", 15)}Bot vs SPY since start, and today's leaderboard</button></div>
   ${rosaCard(d.rosa)}
   ${card("c8", "list-ordered", "", "Quinn · full ranking", d.ranking.day ? `${d.ranking.rows.length} strategies · ${esc(d.ranking.day)}` : "", rankingTable(d.ranking, d.quinn))}
   ${card("c12", "flask-conical", "g", "Theo · practice on past data", d.theo ? esc(d.theo.day) : "starts after Part D", d.theo ? `<div class="it"><span class="av s">T</span><span><b>${esc(d.theo.summary)}</b></span>${openBtn(d.theo)}</div>` : `<p style="margin:0;color:var(--mute)">Weekly test report on Saturdays: which strategies still make money after costs over years of past data, and which to pause. It starts once Part D (practice runs on 10 years of past data) is built.</p>`)}
@@ -193,9 +194,11 @@ function holdingsTable(d) {
 
 pages.team = async () => {
   const d = await api("/api/team"); if (d.error) return errBox(d.error);
+  const voices = (await api("/api/voices")).people || {};
   const tag = s => s === "up to date" ? `<span class="tag u">${I("check", 12)}up to date</span>` : s === "late" ? `<span class="tag d">${I("alert-circle", 12)}late</span>` : `<span class="tag n">${esc(s)}</span>`;
   main.innerHTML = top("Team", "Text anyone from Messages · they hand you finished products") + `<div class="team">${d.roles.map(r => `<div class="card"><div class="hd"><span class="av ${avCls(r.key)}">${letter(r.key)}</span><div><h2>${esc(r.name)}</h2><small style="color:var(--mute)">${esc(r.title)} · ${esc(r.desk)}</small></div></div><p>${esc(r.makes)}</p>
   <div class="row2"><span class="tag g">${I("clock", 12)}${esc(r.often)}</span>${tag(r.state)}</div><p style="margin:8px 0 0;font-size:13px">Last product: ${esc(r.last || "none yet")}</p>
+  ${voices[r.key] ? `<div class="vrow">Voice: ${["chatterbox", "kokoro"].map(e => `<audio controls preload="none" src="/api/voices/sample?who=${r.key}&engine=${e}&t=${encodeURIComponent(TOKEN)}"></audio><button class="btn sm ${voices[r.key].engine === e ? "pri" : ""}" data-act="voice" data-who="${r.key}" data-engine="${e}">${e === "chatterbox" ? "Chatterbox" : "Kokoro"}</button>`).join("")}</div>` : ""}
   <div class="row2" style="margin-top:12px"><button class="btn pri" data-act="goto" data-thread="${esc(r.thread)}">${I("message-square", 15)}Message</button><code>${esc(r.command)}</code><button class="btn sm" data-act="copy" data-text="${esc(r.command)}">${I("copy", 14)}Copy</button></div></div>`).join("")}</div>
   <div class="row2" style="margin-top:16px"><button class="btn pri" data-act="hqchat">${I("message-square", 15)}Open HQ chat</button><button class="btn" data-act="terminal">${I("terminal", 15)}Open bot folder in Terminal</button></div>
   <p class="note">The slash commands still work in Claude Code in Terminal, but you never need them: the Message button does the same thing.</p>`;
@@ -227,7 +230,79 @@ pages.learn = async () => {
   ${card("c6", "table", "", "Excel quick keys (Mac)", "", `<table class="tbl"><tbody>${keys.map(r => `<tr><td>${r[0]}</td><td><code>${esc(r[1])}</code></td></tr>`).join("")}</tbody></table>`)}
   ${card("c6", "history", "", "Lesson history", `${d.history.length} of 16 seen`, d.history.map(h => `<div class="hist"><b>Week ${h.week}: ${esc(h.title)}</b> <small>· ${esc(h.day)}</small><p style="margin:4px 0 0;font-size:14px">${esc(h.text)}</p></div>`).join("") || `<p class="empty">No lessons yet.</p>`)}
   ${card("c6", "book-open", "g", "Getting around your Excel models", "", md(d.excel))}
+  ${card("c6", "book-a", "", "Market basics", "words from the memos, 2 sentences each", (d.glossary || []).length ? `<table class="tbl"><tbody>${d.glossary.map(g => `<tr><td><b>${esc(g.term)}</b></td><td>${esc(g.text)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">The glossary grows from the "words to know" box in each memo.</p>`)}
   </div>`;
+};
+
+/* ---------- FUND PIVOT + PITCH ROOM pages ---------- */
+pages.fund = async () => {
+  const d = await api("/api/fund"); if (d.error) return errBox(d.error);
+  const pl = d.pipeline, L = d.lesson;
+  const wait = d.waiting.map(w => `<div class="it"><span class="av">${I("presentation", 16)}</span><span><b>${esc(w.company)} (${esc(w.ticker)})</b><small>pitched ${esc(w.date)} · ${esc(w.rating || "")}</small></span><button class="btn sm pri" data-act="room" data-id="${esc(w.id)}">${I("play", 14)}Pitch room</button></div>`).join("");
+  const prod = p => p ? `<div class="it"><span class="av ${avCls(p.role)}">${letter(p.role)}</span><span title="${esc(p.summary)}"><b>${esc(p.summary)}</b><small>${esc(p.who)} · ${esc(dayLabel(p.day))}</small></span>${openBtn(p)}</div>` : "";
+  main.innerHTML = top("Swift & Steady Capital", `${shell.date} · the model portfolio vs SPY (with dividends)`) + `<div class="grid">
+  ${kpi("Model portfolio", "landmark", "g", money(d.value, 0), `started at $100,000 on Dec 18`, "")}
+  ${kpi("Since start vs SPY", "bar-chart-3", "", pct(d.return_pct), `SPY ${pct(d.spy_pct)} · ${d.vs_spy_usd >= 0 ? "+" : "−"}$${Math.abs(d.vs_spy_usd).toFixed(0)} vs SPY`, cls(d.return_pct - d.spy_pct))}
+  ${kpi("Holdings", "briefcase", "", String(d.holdings), d.holdings ? "stocks besides the SPY core" : "100% SPY core so far", "")}
+  ${kpi("Mandate check", d.mandate_ok ? "shield-check" : "shield-alert", d.mandate_ok ? "u" : "d", d.mandate_ok ? "All limits OK" : "Broken", d.mandate_ok ? "core, sizes, sectors, cash" : d.broken.join("; "), d.mandate_ok ? "up" : "dn", true)}
+  ${card("c8", "line-chart", "", "Model portfolio vs SPY", "since Dec 18", `<svg class="chart" id="chart"></svg><div class="legend"><span><i style="background:var(--gold)"></i>Model portfolio</span><span><i style="background:var(--mute)"></i>SPY total return</span></div>`)}
+  ${card("c4", "inbox", "g", "Waiting for your decision", `${d.waiting.length}`, wait || `<p class="empty">No pitches waiting. ${pl ? `This week: ${esc(pl.company || "screening")} · ${pl.done} of ${pl.total} steps done.` : ""}</p><div class="row2" style="margin-top:10px"><button class="btn" data-act="nav" data-p="pipe">${I("git-commit-horizontal", 15)}Research pipeline</button><button class="btn" data-act="room" data-id="sample-KGS">${I("presentation", 15)}Sample pitch</button></div>`)}
+  ${card("c6", "trending-up", "", "Quinn · weekly market rundown", "", d.rundown ? `<div class="feed">${prod(d.rundown)}</div>` : `<p class="empty">Quinn's first rundown comes Sunday at 6 PM, in Markets.</p>`)}
+  ${card("c6", "mail", "g", "HQ · monthly letter", "", d.letter ? `<div class="feed">${prod(d.letter)}</div>` : `<p class="empty">The first letter comes on the first weekend of January.</p>`)}
+  ${card("c5", "calendar-check", "g", "Due today", "", `<div class="steps">${d.todo.map(t => `<div class="step ${t.made ? "done" : "todo"}">${I(t.made ? "check-circle-2" : "circle")}${esc(t.what)} · ${t.made ? "made" : "due " + esc(t.when)}</div>`).join("") || '<p class="empty">Nothing due today.</p>'}</div>`)}
+  <div class="card c7 lesson"><div class="hd"><span class="ic g">${I("lightbulb")}</span><h2>Lesson of the day · week ${L.week}: ${esc(L.title)}</h2></div><p style="margin:0">${esc(L.text)}</p></div>
+  </div>`;
+  const ch = d.chart, draw = () => lineChart($("#chart"), [{data: ch.portfolio.map(v => v / 100000 - 1), color: "var(--gold)", w: 3, area: true}, {data: ch.spy.map(v => v / 100000 - 1), color: "var(--mute)", w: 2, dash: true}], ch.days.map(dayLabel));
+  draw(); observe(draw);
+};
+pages.portfolio = async () => {
+  const d = await api("/api/portfolio"); if (d.error) return errBox(d.error);
+  const g = d.gauges.map(x => { const bad = x.kind === "max" ? x.value > x.limit + 1e-9 : x.value < x.limit - 1e-9, scale = Math.max(x.limit * 1.5, x.value, 0.01);
+    return `<div class="gauge"><span>${esc(x.name)}</span><span class="bar"><i class="${bad ? "warn" : ""}" style="width:${Math.min(100, x.value / scale * 100)}%"></i><em style="left:${x.limit / scale * 100}%" title="limit"></em></span><b>${pct(x.value, 1).replace("+", "")}</b></div>`; }).join("");
+  const sec = Object.entries(d.sectors);
+  const mine = d.mine;
+  main.innerHTML = top("Portfolio", "The paper model portfolio: records, not trades") + `<div class="grid">
+  ${card("c8", "table", "", "Holdings", money(d.value, 0), `<div class="scroll"><table class="tbl"><thead><tr><th>Ticker</th><th class="r">Weight</th><th class="r">Value</th><th class="r">Return</th><th class="r">Contribution</th><th>Sector</th></tr></thead><tbody>${d.rows.map(r => `<tr><td><b>${esc(r.ticker)}</b></td><td class="r">${pct(r.weight, 1).replace("+", "")}</td><td class="r">${money(r.value, 0)}</td><td class="r ${cls(r.return)}">${pct(r.return)}</td><td class="r ${cls(r.contribution)}">${r.contribution == null ? "–" : pct(r.contribution)}</td><td>${esc(r.sector)}</td></tr>`).join("")}</tbody></table></div>`)}
+  ${card("c4", "gauge", "g", "Mandate limits", "black line = the limit", g + `<div class="checks">${d.checks.map(c => `<div class="${c.ok ? "" : "bad"}">${I(c.ok ? "check" : "x", 16)}${esc(c.rule)}: ${esc(c.detail)}</div>`).join("")}</div>`)}
+  ${card("c6", "pie-chart", "", "Sectors of the stocks we picked", "", sec.length ? sec.map(([k, v]) => `<div class="gauge"><span>${esc(k)}</span><span class="bar"><i style="width:${Math.min(100, v / 0.25 * 100)}%"></i></span><b>${pct(v, 1).replace("+", "")}</b></div>`).join("") + `<p class="note">${esc(d.sector_note)} Max 25% per sector.</p>` : `<p class="empty">No stocks yet: everything is in the SPY core, which spreads across all 11 sectors.</p>`)}
+  ${card("c6", "history", "", "Decisions", `${d.decisions.length}`, d.decisions.length ? `<table class="tbl"><tbody>${d.decisions.map(x => `<tr><td>${esc(x.date)}</td><td><b>${esc(x.ticker)}</b></td><td><span class="tag ${x.action === "add" ? "u" : x.action === "pass" ? "d" : "g"}">${esc(x.action)}</span></td><td>${esc(x.reason)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No decisions yet. They're made in the Pitch room.</p>`)}
+  ${card("c12", "briefcase", "", "My real holdings vs SPY (private)", mine.totals.cost ? `${money(mine.totals.value)} now · cost ${money(mine.totals.cost)}` : "", holdingsTable({holdings: mine.holdings}))}
+  </div>`;
+};
+pages.research = async () => {
+  const d = await api("/api/research"); if (d.error) return errBox(d.error);
+  const kan = Object.entries(d.board).map(([k, v]) => `<div class="col"><h4>${esc(k)} · ${v.length}</h4>${v.map(t => `<div class="tk"><b>${esc(t.ticker)}</b> ${esc(t.company || "")}<br><small style="color:var(--mute)">${esc(t.week)}${t.decision ? " · " + esc(t.decision) : ""}</small></div>`).join("")}</div>`).join("");
+  main.innerHTML = top("Research", "Ideas become Excel models, memos and pitches · analyst views are for learning, not advice", `<button class="btn pri" data-act="nextresearch">${I("play", 15)}Start next research now</button>`) + `<div class="grid">
+  <div class="card c12"><div class="hd"><span class="ic g">${I("kanban")}</span><h2>Pipeline board</h2></div><div class="kan">${kan}</div></div>
+  ${card("c7", "presentation", "", "Pitches", "", `<table class="tbl"><tbody>${d.pitches.map(p => `<tr><td><b>${esc(p.ticker)}</b> ${esc(p.company)}${p.sample ? ' <span class="tag g">sample</span>' : ""}</td><td>${esc(p.date)}</td><td>${esc(p.rating || "")}</td><td class="r"><button class="btn sm pri" data-act="room" data-id="${esc(p.id)}">${I("play", 14)}Start pitch meeting</button>${p.deck ? ` <button class="btn sm" data-act="open" data-path="${esc(p.deck)}">${I("monitor", 14)}Open deck</button>` : ""}</td></tr>`).join("")}</tbody></table>`)}
+  ${card("c5", "file-spreadsheet", "g", "Excel models", "", `<table class="tbl"><tbody>${d.models.map(m => `<tr><td><b>${esc(m.ticker)}</b> ${esc(m.name)}</td><td>${esc(m.built)}</td><td><button class="btn sm" data-act="open" data-path="${esc(m.path)}">${I("table", 14)}Open in Excel</button></td></tr>`).join("")}</tbody></table>`)}
+  ${card("c6", "file-text", "", "Memos", "", d.memos.length ? `<table class="tbl"><tbody>${d.memos.map(m => `<tr><td><b>${esc(m.first)}</b><br><small style="color:var(--mute)">${esc(m.name)}</small></td><td><button class="btn sm" data-act="product" data-path="${esc(m.path)}" data-ext="md">${I("book-open", 14)}Read</button></td></tr>`).join("")}</tbody></table>` : `<p class="empty">Memos appear here on Thursdays of each research week.</p>`)}
+  ${card("c6", "award", "", "Scorecard: pitches vs SPY", "graded 6, 12 and 24 months later", d.scorecard.length ? `<table class="tbl"><thead><tr><th>Pitch</th><th>Rating</th><th>6 mo</th><th>12 mo</th><th>24 mo</th></tr></thead><tbody>${d.scorecard.map(s => `<tr><td><b>${esc(s.ticker)}</b> ${esc(s.date)}</td><td>${esc(s.rating)}</td>${[6, 12, 24].map(m => `<td><small>${esc(s.grades[m])}</small></td>`).join("")}</tr>`).join("")}</tbody></table>` : `<p class="empty">No real pitches yet. Quinn grades each one against SPY 6, 12 and 24 months after it's pitched.</p>`)}
+  </div>`;
+};
+let pipeStep = null, pipeWeek = null;
+pages.pipe = async () => {
+  const d = await api("/api/pipeline" + (pipeWeek ? "?week=" + pipeWeek : "")); if (d.error) return errBox(d.error);
+  if (!d.week) { main.innerHTML = top("Research pipeline", "No research week yet") + `<p class="empty">Press "Start next research now" on the Research page.</p>`; return; }
+  const st = d.status, steps = st.steps;
+  if (pipeStep == null) { const k = steps.findIndex(s => s.status !== "done"); pipeStep = k < 0 ? steps.length - 1 : k; }
+  const lab = s => s.status === "done" ? "Done" : s.status === "working" ? s.pct + "%, working" : s.status === "failed" ? "Failed: retrying next run" : "Not started";
+  const s = steps[pipeStep];
+  const files = (s.files || []).map(f => `<button class="btn sm" data-act="${/\.(md|csv)$/.test(f) ? "product" : "open"}" data-path="${esc(f)}" data-ext="${esc(f.split(".").pop())}">${I("file", 14)}${esc(f.split("/").pop())}</button>`).join(" ");
+  let body = `<h3>${esc(s.name)} · ${esc(s.who)}</h3><p>${esc(s.note || "Not started yet.")}</p>${s.sources && s.sources.length ? `<p><b>Sources:</b> ${s.sources.map(esc).join("; ")}</p>` : ""}<div class="row2">${files}</div>`;
+  if (s.key === "screen" && d.screen) { const sc = d.screen;
+    body += `<p style="margin-top:12px">${sc.universe.toLocaleString()} companies screened, ${sc.kept.toLocaleString()} passed the rules (market cap $300M to $10B, price over $5, no OTC, over $5M traded a day, real revenue). The best-looking ${sc.shortlist.length}:</p><div class="scroll"><table class="tbl"><thead><tr><th>Company</th><th class="r">Mkt cap</th><th class="r">Growth</th><th>Analysts</th><th>Result</th><th>Why</th></tr></thead><tbody>${sc.shortlist.map(r => `<tr><td><b>${esc(r.ticker)}</b> ${esc(r.name)}</td><td class="r">$${(r.market_cap / 1e9).toFixed(2)}B</td><td class="r">${pct(r.growth, 0)}</td><td><small>unknown</small></td><td><span class="tag u">${esc(r.result)}</span></td><td><small>${esc(r.why)}</small></td></tr>`).join("")}</tbody></table></div>${d.screen_csv ? `<div class="row2" style="margin-top:8px"><button class="btn sm" data-act="product" data-path="${esc(d.screen_csv)}" data-ext="csv">${I("sheet", 14)}All ${sc.universe.toLocaleString()} rows</button></div>` : ""}<p class="note">${sc.sources.map(esc).join(" · ")}</p>`; }
+  if (s.key === "pitch" && st.pitch_id) body += `<button class="btn pri" data-act="room" data-id="${esc(st.pitch_id)}">${I("presentation", 15)}Start pitch meeting</button>`;
+  if (s.key === "decision") body += `<p>Rosa proposes a size and shows her reasoning in the Pitch room. You approve, change it, watch or reject. You always have the final say.</p>${st.pitch_id ? `<button class="btn pri" data-act="room" data-id="${esc(st.pitch_id)}">${I("presentation", 15)}Open the decision</button>` : ""}`;
+  main.innerHTML = top("Research pipeline", `This week: ${st.company || "screening"} · ${steps.filter(x => x.status === "done").length} of ${steps.length} steps done`, `<span class="chip">${I("cloud", 14)}Runs on GitHub every weekday morning</span>`) +
+  (d.problems.length ? `<div class="banner err">${I("alert-triangle", 16)}${d.problems.map(esc).join(" · ")}</div>` : "") +
+  `<div class="tl">${steps.map((x, k) => `<button class="st ${k === pipeStep ? "on" : ""} ${x.status === "working" ? "doing" : ""} ${x.status === "failed" ? "fail" : ""}" data-act="pstep" data-k="${k}"><span class="d">${esc(x.day)} · ${esc(x.who)}</span><b>${esc(x.name)}</b><span class="pb"><i style="width:${x.status === "done" ? 100 : x.pct}%"></i></span><span class="ss ${x.status === "done" ? "up" : x.status === "failed" ? "dn" : ""}">${lab(x)}</span></button>`).join("")}</div>
+  <div class="card det">${body}</div>
+  <div class="card" style="margin-top:16px"><div class="hd"><span class="ic">${I("history")}</span><h2>Past research weeks</h2></div><table class="tbl"><tbody>${d.weeks.map(w => `<tr class="click" data-act="pweek" data-w="${esc(w.week)}"><td>${esc(w.week)}</td><td><b>${esc(w.company || "screening")}</b></td><td>${w.decision ? `<span class="tag ${w.decision === "add" ? "u" : w.decision === "pass" ? "d" : "g"}">${esc(w.decision)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+};
+let roomId = "sample-KGS";
+pages.pitch = async () => {
+  main.innerHTML = `<iframe class="roomf" title="Pitch room" src="/pitchroom?id=${encodeURIComponent(roomId)}" allow="autoplay"></iframe>`;
 };
 
 /* ---------- Messages ---------- */
@@ -331,6 +406,7 @@ async function loadShell() {
   shell = await api("/api/shell"); if (shell.error) return;
   const set = (id, n) => { const e = $(id); e.textContent = n || ""; e.style.display = n ? "" : "none"; };
   set("#ct-hq", shell.new_products); set("#ct-chat", shell.unread); set("#ct-swift", shell.swift_new);
+  set("#ct-pipe", shell.pipeline ? `${shell.pipeline.done}/${shell.pipeline.total}` : "");
   const c = shell.cloud || {}; $("#cloud-dot").className = "live " + (c.ok === true ? "" : c.ok === false ? "off" : "unk");
   $("#cloud-text").textContent = "Paper account · " + (c.text || "");
   const b = $("#banner"), parts = [];
@@ -378,6 +454,11 @@ document.addEventListener("click", async e => {
   else if (a === "gdel") { if (!confirm("Delete this group? Its messages stay saved on this Mac.")) return; await api("/api/chat/group", {id: el.dataset.id, delete: true}); closeModal(); thread = "g-hq"; show("chat"); }
   else if (a === "week") { const d = pages.learn.data, n = +el.dataset.n; const done = d.weeks.filter(w => w.done).map(w => w.n); const next = done.includes(n) ? done.filter(x => x !== n) : done.concat(n); await api("/api/learning", {weeks_done: next}); show("learn", true); }
   else if (a === "update") checkUpdate();
+  else if (a === "room") { roomId = el.dataset.id; show("pitch"); }
+  else if (a === "pstep") { pipeStep = +el.dataset.k; show("pipe", true); }
+  else if (a === "pweek") { pipeWeek = el.dataset.w; pipeStep = null; show("pipe"); }
+  else if (a === "nextresearch") { const r = await api("/api/research/next", {}); toast(r.text); }
+  else if (a === "voice") { await api("/api/voices", {who: el.dataset.who, engine: el.dataset.engine}); toast(`${el.dataset.who}: ${el.dataset.engine} voice`); show("team", true); }
   else if (a === "dismiss") $("#banner").innerHTML = "";
   else if (a === "reload") reload();
 });
@@ -397,7 +478,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.metaKey && e.key.toLowerCase() === "r") { e.preventDefault(); reload(); }
 });
-setInterval(async () => { await loadShell(); if (!busy && modal.hidden && page !== "chat") show(page, true); }, 60000);
+setInterval(async () => { await loadShell(); if (!busy && modal.hidden && page !== "chat" && page !== "pitch") show(page, true); }, 60000);
 setInterval(() => { const u = document.querySelector(".upd"); if (u) { const m = Math.round((Date.now() - lastLoad) / 60000); u.lastChild.textContent = "Updated " + (m < 1 ? "just now" : m + " min ago"); } }, 15000);
 async function checkUpdate() {
   toast("Checking for updates…");
@@ -406,5 +487,5 @@ async function checkUpdate() {
   await loadShell(); toast(r.text);
 }
 window.ssReload = reload; window.ssUpdate = checkUpdate;
-(async () => { await loadShell(); webV = shell.version_web; show("hq"); })();
+(async () => { await loadShell(); webV = shell.version_web; show("fund"); })();
 })();

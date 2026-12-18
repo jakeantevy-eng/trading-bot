@@ -1,0 +1,28 @@
+# data: the fund mandate's numbers (read by the app, the team and the tests). Plain words: mandate.md
+benchmark: SPY            # total return (dividend-adjusted prices)
+horizon_years: 2
+start_value: 100000
+start_date: "2026-12-18"
+core: SPY
+core_min: 0.40
+satellites: {min: 8, max: 20}   # a target, built up over time
+max_stock: 0.08          # large caps (still allowed, but pitches are mostly niche)
+max_small: 0.03          # per small cap (under $2B)
+max_mid: 0.05            # per mid cap ($2B to $10B)
+smid_total: 0.35         # all small and mid caps together
+max_sector: 0.25
+cash: {min: 0.0, max: 0.10}
+no_leverage: true
+no_options: true
+no_shorting: true
+cooling_off_days: 1
+review_every_days: 92
+niche:                    # Mia's screen (Pitch room, 2026-12-18)
+  min_market_cap: 300000000
+  max_market_cap: 10000000000
+  small_cap_below: 2000000000
+  min_price: 5
+  min_adv_usd: 5000000
+  min_revenue: 25000000    # "real revenue": no pre-revenue biotech, SPACs or shells
+  prefer_max_analysts: 8
+  iex_share_of_volume: 0.025

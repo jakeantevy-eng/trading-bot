@@ -93,6 +93,8 @@ def main() -> int:
         app.config["STATUS"]["update"] = updates.pull()
         views.clear_cache()
     threading.Thread(target=first_update, daemon=True).start()
+    from trading_bot.app import research_sync
+    research_sync.start_background()        # private research repo: every 15 minutes
 
     w = webview.create_window(APP_NAME, f"http://127.0.0.1:{PORT}/", width=1360, height=900,
                               min_size=(400, 560), background_color="#0a1124",

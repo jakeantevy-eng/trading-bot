@@ -44,15 +44,12 @@ def test_product_path_and_due_days() -> None:
     assert R.product_path("ava", "2026-12-18", "MSFT").name == "2026-12-18-ava-MSFT.md"
     assert R.product_path("hq-memo", "2026-12-18").parent.name == "hq"
     fri, sat, sun = date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20)
-    assert R.due_today("rosa", fri) and not R.due_today("rosa", sat)
-    assert R.due_today("hq-memo", fri) and R.due_today("theo", sat)
-    assert R.due_today("mia", date(2027, 1, 2)) and R.due_today("mia", date(2027, 1, 3))
-    assert not R.due_today("mia", sat) and not R.due_today("mia", sun)
-    assert not R.due_today("ava", fri)
-    morning = datetime(2026, 12, 18, 10, 0, tzinfo=NY)
-    todo = {r.key: (made, when) for r, made, when in R.todo(morning, [])}
-    assert todo == {"quinn": (False, "after 4:05 PM"), "rosa": (False, "after 4:05 PM"),
-                    "hq-memo": (False, "after 4:05 PM")}
+    assert R.due_today("rosa", sun) and R.due_today("quinn", sun) and not R.due_today("rosa", fri)
+    assert R.due_today("hq-memo", date(2027, 1, 2)) and R.due_today("theo", date(2027, 1, 3))
+    assert not R.due_today("hq-memo", sat) and not R.due_today("ava", fri)
+    evening = datetime(2026, 12, 20, 17, 0, tzinfo=NY)
+    todo = {r.key: (made, when) for r, made, when in R.todo(evening, [])}
+    assert todo == {"quinn": (False, "after 6 PM"), "rosa": (False, "today")}
 
 
 # ---------------------------------------------------------------- Rosa

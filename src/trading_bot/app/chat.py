@@ -37,15 +37,25 @@ TIMEOUT_S = 600
 
 # ---------------------------------------------------------------- permissions
 READ_ONLY = ["Read", "Grep", "Glob"]
-WRITE_REPORTS = ["Edit(./company/reports/**)", "Write(./company/reports/**)"]
+WRITE_REPORTS = ["Edit(./company/reports/**)", "Write(./company/reports/**)",
+                 "Edit(./research/memos/**)", "Write(./research/memos/**)"]
 OWN_COMMANDS = {
-    "quinn": ["Bash(uv run python -m trading_bot.company.quinn)",
+    "quinn": ["Bash(uv run python -m trading_bot.company.markets)",
+              "Bash(uv run python -m trading_bot.company.fund)",
+              "Bash(uv run python -m trading_bot.company.scoreboard)",
+              "Bash(uv run python -m trading_bot.company.quinn)",
               "Bash(uv run python -m trading_bot.company.quinn *)"],
-    "rosa": ["Bash(uv run python -m trading_bot.company.rosa)",
+    "rosa": ["Bash(uv run python -m trading_bot.company.fund)",
+             "Bash(uv run python -m trading_bot.company.rosa)",
              "Bash(uv run python -m trading_bot.company.rosa *)"],
-    "mia": ["Bash(uv run python -m trading_bot.company.scoreboard)"],
-    "hq-memo": ["Bash(uv run python -m trading_bot.company.scoreboard)"],
+    "mia": ["Bash(uv run python -m trading_bot.company.fund)",
+            "Bash(uv run python -m trading_bot.company.scoreboard)",
+            "Bash(uv run python research_desk/build_model.py *)"],
+    "hq-memo": ["Bash(uv run python -m trading_bot.company.fund)",
+                "Bash(uv run python -m trading_bot.company.scoreboard)"],
+    "theo": [],
     "ava": ["Bash(uv run python research_desk/build_model.py *)",
+            "Bash(uv run python -m trading_bot.company.fund)",
             "Edit(./research_desk/output/**)", "Write(./research_desk/output/**)"],
 }
 DENY = [
@@ -58,7 +68,8 @@ DENY = [
     "Edit(./src/**)", "Edit(./tests/**)", "Edit(./scripts/**)", "Edit(./.github/**)",
     "Edit(./config.yaml)", "Edit(./CLAUDE.md)", "Edit(./.claude/**)", "Edit(./company/team/**)",
     "Edit(./company/app/**)", "Edit(./research_desk/build_model.py)", "Edit(./pyproject.toml)",
-    "Edit(./.env)", "Write(./.env)",
+    "Edit(./.env)", "Write(./.env)", "Edit(./research/fund/**)", "Write(./research/fund/**)",
+    "Edit(./company/fund/**)", "Write(./company/fund/**)",
     # git, installs, network, orders
     "Bash(git *)", "Bash(pip *)", "Bash(uv add *)", "Bash(uv pip *)", "Bash(brew *)",
     "Bash(curl *)", "Bash(wget *)", "Bash(*paper_runner*)", "Bash(*killswitch*)",
@@ -69,7 +80,7 @@ DENY = [
 def tools_for(role: str) -> tuple[list[str], list[str], list[str]]:
     """(built-in tools offered, allowed rules, denied rules) for a role."""
     allowed = READ_ONLY + WRITE_REPORTS + OWN_COMMANDS.get(role, [])
-    offered = READ_ONLY + ["Edit", "Write"] + (["Bash"] if role in OWN_COMMANDS else [])
+    offered = READ_ONLY + ["Edit", "Write"] + (["Bash"] if OWN_COMMANDS.get(role) else [])
     return offered, allowed, DENY
 
 

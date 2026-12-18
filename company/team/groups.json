@@ -1,34 +1,138 @@
 {
- "_": "data: the team's group chats. Edit here or in the app (New group / group settings). lead answers by default; others join when a message mentions one of their joins_on words or @name. At most 3 replies per message.",
+ "_": "data: the fund's group chats (FUND PIVOT, 2026-12-18). Edit here or in the app. lead answers by default; others join on their joins_on words or @name; at most 3 replies. Old groups' history files stay in company/private/chats/.",
  "groups": [
-  {"id": "g-hq", "name": "HQ, everyone", "icon": "building-2", "lead": "hq-memo",
-   "members": ["hq-memo", "quinn", "rosa", "theo", "ava", "mia"], "joins_on": {
-    "quinn": ["strateg", "ranking", "best", "worst", "today", "p&l", "trade", "bot"],
-    "rosa": ["risk", "check", "pass", "fail", "limit", "duplicate", "shift", "broke", "safe"],
-    "theo": ["test", "backtest", "past data", "part d", "pause", "quantconnect"],
-    "ava": ["model", "company", "dcf", "10-k", "excel", "margin", "cash flow", "balance sheet"],
-    "mia": ["holding", "portfolio", "study", "lesson", "learn", "week"]}},
-  {"id": "g-swift", "name": "Swift desk", "icon": "zap", "lead": "quinn",
-   "members": ["quinn", "rosa", "theo"], "joins_on": {
-    "rosa": ["risk", "check", "pass", "fail", "limit", "duplicate", "shift", "broke", "safe"],
-    "theo": ["test", "backtest", "past data", "part d", "pause", "quantconnect"]}},
-  {"id": "g-steady", "name": "Steady desk", "icon": "landmark", "lead": "ava",
-   "members": ["ava", "mia"], "joins_on": {
-    "mia": ["holding", "portfolio", "study", "lesson", "learn", "find", "idea"]}},
-  {"id": "g-risk", "name": "Risk team", "icon": "shield-check", "lead": "rosa",
-   "members": ["rosa", "quinn"], "joins_on": {
-    "quinn": ["strateg", "ranking", "_day", "_short", "orb", "vwap", "momentum", "rsi", "gap", "coin", "bollinger", "channel", "news", "options"]}},
-  {"id": "g-trading", "name": "Trading team", "icon": "trending-up", "lead": "quinn",
-   "members": ["quinn", "rosa"], "joins_on": {
-    "rosa": ["limit", "risk", "broke", "error", "fail", "duplicate", "loss", "halt", "shift", "wrong"]}},
-  {"id": "g-testing", "name": "Testing team", "icon": "flask-conical", "lead": "theo",
-   "members": ["theo", "quinn"], "joins_on": {
-    "quinn": ["live", "today", "this week", "ranking", "paper results", "real results"]}},
-  {"id": "g-research", "name": "Research team", "icon": "file-spreadsheet", "lead": "ava",
-   "members": ["ava", "mia"], "joins_on": {
-    "mia": ["find", "which compan", "idea", "study list", "scout", "look at next"]}},
-  {"id": "g-portfolio", "name": "Portfolio & learning", "icon": "graduation-cap", "lead": "mia",
-   "members": ["mia", "ava"], "joins_on": {
-    "ava": ["lesson", "explain", "model", "dcf", "margin", "statement", "excel"]}}
+  {
+   "id": "g-hq",
+   "name": "Investment committee",
+   "icon": "gavel",
+   "lead": "ava",
+   "members": [
+    "ava",
+    "mia",
+    "rosa",
+    "quinn",
+    "theo",
+    "hq-memo"
+   ],
+   "joins_on": {
+    "mia": [
+     "idea",
+     "pipeline",
+     "small",
+     "niche",
+     "watchlist",
+     "portfolio",
+     "model"
+    ],
+    "rosa": [
+     "risk",
+     "size",
+     "limit",
+     "bear",
+     "downside",
+     "how much",
+     "lose"
+    ],
+    "quinn": [
+     "market",
+     "spy",
+     "performance",
+     "vs spy",
+     "how did",
+     "week",
+     "return"
+    ],
+    "theo": [
+     "bot",
+     "lab",
+     "strategy",
+     "backtest",
+     "trading"
+    ],
+    "hq-memo": [
+     "letter",
+     "summary",
+     "big picture"
+    ]
+   }
+  },
+  {
+   "id": "g-research",
+   "name": "Research",
+   "icon": "file-spreadsheet",
+   "lead": "ava",
+   "members": [
+    "ava",
+    "mia"
+   ],
+   "joins_on": {
+    "mia": [
+     "find",
+     "idea",
+     "screen",
+     "pipeline",
+     "model",
+     "niche",
+     "pick"
+    ]
+   }
+  },
+  {
+   "id": "g-portfolio",
+   "name": "Portfolio & risk",
+   "icon": "shield-check",
+   "lead": "rosa",
+   "members": [
+    "rosa",
+    "quinn",
+    "mia"
+   ],
+   "joins_on": {
+    "quinn": [
+     "performance",
+     "vs spy",
+     "return",
+     "helped",
+     "hurt",
+     "attribution"
+    ],
+    "mia": [
+     "holding",
+     "watchlist",
+     "decision",
+     "log",
+     "portfolio.csv"
+    ]
+   }
+  },
+  {
+   "id": "g-markets",
+   "name": "Markets",
+   "icon": "trending-up",
+   "lead": "quinn",
+   "members": [
+    "quinn"
+   ],
+   "joins_on": {}
+  },
+  {
+   "id": "g-botlab",
+   "name": "Bot lab",
+   "icon": "flask-conical",
+   "lead": "theo",
+   "members": [
+    "theo",
+    "quinn"
+   ],
+   "joins_on": {
+    "quinn": [
+     "today",
+     "ranking",
+     "live",
+     "leaderboard",
+     "this week"
+    ]
+   }
+  }
  ]
 }

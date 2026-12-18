@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 COMPANY = ROOT / "company"
 REPORTS = COMPANY / "reports"
 PRIVATE = COMPANY / "private"
-DESKS = {"hq": "HQ", "swift": "Swift desk", "steady": "Steady desk"}
+DESKS = {"hq": "Fund", "swift": "Bot lab", "steady": "Research"}
 
 
 @dataclass(frozen=True)
@@ -23,30 +23,30 @@ class Role:
     key: str        # the slash command, without "/"
     name: str
     title: str
-    desk: str       # hq | swift | steady
+    desk: str       # hq (the fund) | swift (Bot lab) | steady (Research)
     makes: str      # the final product, in plain words
     often: str      # how often, in plain words
 
 
 ROLES = [
-    Role("quinn", "Quinn", "Quant trader", "swift",
-         "Daily ranking of all strategies by % gain, vs SPY, with trade counts",
-         "Every trading day after 4:05 PM New York time"),
-    Role("rosa", "Rosa", "Risk manager", "swift",
-         "Daily risk check: PASS or FAIL with a list of issues (read-only)",
-         "Every trading day after 4:05 PM New York time"),
-    Role("theo", "Theo", "Tester", "swift",
-         "Weekly test report: which strategies still make money after costs on past data",
-         "Weekly, Saturday (needs Part D first)"),
-    Role("ava", "Ava", "Research analyst and teacher", "steady",
-         "Excel model (3 statements + DCF) plus a one-page plain-English explanation",
-         "When you ask, about once a week"),
-    Role("mia", "Mia", "Scout and portfolio keeper", "steady",
-         "Study list of 5 companies, plus your long-term portfolio vs SPY",
-         "Monthly, first weekend of the month"),
-    Role("hq-memo", "HQ memo", "Chief of staff", "hq",
-         "One-page weekly memo: scoreboard, what went well, what broke, one thing to learn",
-         "Weekly, Friday after 4:05 PM New York time"),
+    Role("ava", "Ava", "Head of Research", "steady",
+         "Owns every pitch and the analyst view; quarterly review of each holding",
+         "Pitches about once a week; reviews quarterly"),
+    Role("mia", "Mia", "Research Associate", "steady",
+         "Ideas, SEC data, the first Excel model + Comps, pitches on smaller companies",
+         "Research week, Monday to Friday"),
+    Role("rosa", "Rosa", "Portfolio Risk Analyst", "hq",
+         "Size proposals before every decision; the weekly risk check",
+         "Weekly, Sunday"),
+    Role("quinn", "Quinn", "Markets & Performance Analyst", "hq",
+         "Weekly market rundown; portfolio vs SPY with what helped and hurt",
+         "Weekly, Sunday 6 PM ET"),
+    Role("theo", "Theo", "Quant (Bot lab)", "swift",
+         "A short Bot lab note; tests on years of past data (needs Part D)",
+         "Monthly, first weekend"),
+    Role("hq-memo", "HQ", "Monthly letter", "hq",
+         "The monthly letter: how we did vs SPY, what we bought and why, what's next",
+         "Monthly, first weekend"),
 ]
 BY_KEY = {r.key: r for r in ROLES}
 _NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.+)\.(md|csv|xlsx)$")
@@ -94,17 +94,18 @@ def newest(role: str, items: list[Product], ext: str = ".md") -> Product | None:
     return next((p for p in items if p.role == role and p.path.suffix == ext), None)
 
 
+def first_weekend(d: date) -> bool:
+    """The first Saturday of the month and the Sunday after it."""
+    return (d.weekday() == 5 and d.day <= 7) or (d.weekday() == 6 and 2 <= d.day <= 8)
+
+
 def due_today(role: str, today: date) -> bool:
-    wd = today.weekday()   # Monday 0 ... Sunday 6 (market holidays are not skipped)
+    wd = today.weekday()   # Monday 0 ... Sunday 6
     if role in ("quinn", "rosa"):
-        return wd < 5
-    if role == "hq-memo":
-        return wd == 4
-    if role == "theo":
-        return wd == 5
-    if role == "mia":   # the first Saturday of the month and the Sunday after it
-        return (wd == 5 and today.day <= 7) or (wd == 6 and 2 <= today.day <= 8)
-    return False         # ava: only when Jake asks
+        return wd == 6
+    if role in ("hq-memo", "theo"):
+        return first_weekend(today)
+    return False         # ava and mia: the research week and on request
 
 
 def todo(now: datetime, items: list[Product]) -> list[tuple[Role, bool, str]]:
@@ -115,8 +116,7 @@ def todo(now: datetime, items: list[Product]) -> list[tuple[Role, bool, str]]:
         if not due_today(r.key, now.date()):
             continue
         made = any(p.role == r.key and p.day == day for p in items)
-        after_close = r.key in ("quinn", "rosa", "hq-memo")
-        early = after_close and (now.hour, now.minute) < (16, 5)
-        when = "after 4:05 PM" if early else "now"
+        early = r.key == "quinn" and now.hour < 18
+        when = "after 6 PM" if early else "today"
         out.append((r, made, when))
     return out
