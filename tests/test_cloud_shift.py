@@ -10,6 +10,14 @@ from trading_bot.ops.cloud_shift import NY, decide, missing, started_today
 FLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
 
+@pytest.fixture(autouse=True)
+def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never run the real `gh` from a test: on a logged-in computer it would start workflows."""
+    def refuse(*args: str) -> str:
+        raise AssertionError(f"a test tried to run the real gh {args}")
+    monkeypatch.setattr(cs, "gh", refuse)
+
+
 def at(y: int, mo: int, d: int, h: int, mi: int) -> datetime:
     return datetime(y, mo, d, h, mi, tzinfo=NY)
 
@@ -53,7 +61,7 @@ def test_alarm_starts_the_missing_shift_once() -> None:
 
 @pytest.mark.parametrize(("status", "clock", "already", "want"), [
     ("success", (12, 45), {"1": "in_progress"}, ["2"]),  # the normal hand-over
-    ("success", (8, 47), {"1": "in_progress"}, []),  # holiday: the runner stopped by itself (relay instead)
+    ("success", (8, 47), {"1": "in_progress"}, ["relay"]),  # holiday: relay to the next day
     ("failure", (12, 45), {"1": "in_progress"}, ["2"]),
     ("success", (12, 45), {"1": "in_progress", "2": "queued"}, []),
 ])
@@ -65,6 +73,7 @@ def test_shift_1_starts_shift_2(monkeypatch: pytest.MonkeyPatch, status: str,
     monkeypatch.setattr(cs, "wait_until", lambda _m: None)
     monkeypatch.setattr(cs, "today_so_far", lambda: already)
     monkeypatch.setattr(cs, "start", begun.append)
+    monkeypatch.setattr(cs, "start_alarm", lambda: begun.append("relay"))
     cs.after_shift_1(status)
     assert begun == want
 
