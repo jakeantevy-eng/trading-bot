@@ -1,6 +1,8 @@
-# Alarm clock for the paper trading bot (fake money). GitHub's timers can fire hours late, so
-# these go off early and wait until 8:45 AM New York before starting shift 1. The later ones are
-# spares: they do nothing if the shifts are already running, and start whichever is missing.
+# Alarm clock for the paper trading bot (fake money). Normally started by the night relay: shift 2
+# starts an alarm when it ends, and each alarm too early to wait for 8:45 AM New York sleeps
+# 5.5 hours and starts the next one (trading_bot.ops.cloud_shift). GitHub's timers can fire hours
+# late or not at all, so the timers below are only spares that restart the relay if it breaks.
+# Any alarm after 8:45 starts whichever shift is missing, and does nothing if they're running.
 # Times are UTC, off the hour because GitHub is busiest on the hour. Never trades by itself.
 name: alarm clock
 
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: alarm-clock  # one alarm at a time, so two can't both start a shift
+  group: alarm-clock  # one alarm at a time (two relays merge into one), so two can't both start a shift
   cancel-in-progress: false
 
 permissions:

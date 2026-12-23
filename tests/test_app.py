@@ -146,7 +146,7 @@ def test_pages_have_real_data(offline: None) -> None:
             "lesson"} <= set(o)
     assert o["rosa"]["verdict"] in ("PASS", "FAIL")
     s = get(c, "/api/swift").get_json()
-    assert len(s["strategies"]) == 27 and s["ranking"]["rows"]
+    assert len(s["strategies"]) == 14 and s["ranking"]["rows"]
     t = get(c, "/api/team").get_json()
     assert [r["key"] for r in t["roles"]] == ["ava", "mia", "rosa", "quinn", "theo", "hq-memo"]
     learn = get(c, "/api/learn").get_json()

@@ -58,7 +58,7 @@ def test_every_config_strategy_has_plain_rules_and_a_question() -> None:
         q = ask_claude(s["label"], text, None, 0.01, "50%", 4, "waiting")
         assert s["label"] in q and "Fake money only" in q
     sl = slices({"start_equity": 2700.0, "books": {"rsi_day": {"closed_pnl": -5.0}}}, cfg)
-    assert sl["rsi_day"] == pytest.approx(95.0) and len(sl) == len(cfg["paper"]["strategies"])
+    assert sl["rsi_day"] == pytest.approx(2700.0 / len(cfg["paper"]["strategies"]) - 5.0) and len(sl) == len(cfg["paper"]["strategies"])
 
 
 def test_ledger_is_read_without_changing_it(tmp_path: Path) -> None:

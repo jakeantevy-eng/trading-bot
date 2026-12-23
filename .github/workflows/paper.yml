@@ -1,7 +1,8 @@
 # Paper trading in the cloud (Alpaca PAPER account, fake money, same-day trades only).
 # Two shifts each weekday, under GitHub's 6-hour limit. Both share one queue, so they never
-# trade at the same time. No timers here: alarm.yml starts shift 1 at 8:45 AM New York and
-# shift 1 starts shift 2 when it hands over (see trading_bot.ops.cloud_shift).
+# trade at the same time. No timers here: alarm.yml starts shift 1 at 8:45 AM New York, shift 1
+# starts shift 2 when it hands over, and shift 2 starts the night relay of alarms that wakes
+# the next shift 1 (see trading_bot.ops.cloud_shift).
 name: paper trading
 run-name: ${{ inputs.mode == 'shift1' && 'Shift 1 (morning)' || inputs.mode == 'shift2' && 'Shift 2 (afternoon)' || 'Test (no orders)' }}
 
@@ -39,6 +40,11 @@ jobs:
         id: go
         if: steps.which.outputs.shift != 'test'
         run: python3 src/trading_bot/ops/cloud_shift.py gate "${{ steps.which.outputs.shift }}"
+      - name: Too late for shift 2, so start the night relay for the next trading day
+        if: steps.which.outputs.shift == '2' && steps.go.outputs.go != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 src/trading_bot/ops/cloud_shift.py relay
 
   shift:
     needs: gate
@@ -118,3 +124,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run python -m trading_bot.ops.cloud_shift next "${{ job.status }}"
+
+      - name: Start the night relay that wakes shift 1 on the next trading day
+        if: ${{ !cancelled() && needs.gate.outputs.shift == '2' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run python -m trading_bot.ops.cloud_shift relay

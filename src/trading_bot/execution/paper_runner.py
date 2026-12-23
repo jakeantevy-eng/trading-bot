@@ -821,13 +821,14 @@ def _make(s: dict[str, Any], sym: str, dollars: float) -> BarStrategy:
 
 
 def make_books(cfg: dict[str, Any], limits: Limits) -> list[Book]:
-    """The strategies to run. Each sizes its trades to its own slice of the balance; the
-    account-wide limits then decide what is really allowed."""
+    """The strategies to run. Each trades its own `symbol` (default: `paper.symbol`) and sizes
+    its trades to its own slice of the balance; the account-wide limits then decide what is
+    really allowed."""
     sym = cfg["paper"]["symbol"]
     labels = [s["label"] for s in cfg["paper"]["strategies"]]
     if len(set(labels)) != len(labels):
         raise ValueError("every strategy needs its own label")
-    return [Book(s["label"], make_strategy(s, sym, limits.max_position))
+    return [Book(s["label"], make_strategy(s, s.get("symbol", sym), limits.max_position))
             for s in cfg["paper"]["strategies"]]
 
 

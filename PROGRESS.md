@@ -176,6 +176,17 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
 
 - Phase 3B added 2026-12-12: 45 new strategies (numbered 15-59) plus Baseline B (cash in T-bills). See CLAUDE.md.
 
+- 2026-12-23 (Jake asked, paper only, risk limits unchanged): the account was moving only ~0.01% a
+  day because 25 of 27 strategies traded SPY and the short copies cancelled the long ones (net ~15
+  SPY, about 11% of the balance in the market). From Thu 2026-12-24: 14 strategies, each stock
+  strategy on its own stock (coin flip SPY, MA cross QQQ, momentum NVDA, ORB TSLA, channel AMD,
+  RSI AAPL, VWAP MSFT, Bollinger AMZN, gap follow META, gap fade GOOGL, volume spike PLTR, ML IWM;
+  news and 0DTE options as before), short copies off (code kept), so each slice is about $7,140.
+  Morning start: GitHub's timers missed again on 12-23 (shift 1 began 10:50 AM), so shift 2 now
+  starts a night relay of alarms (each sleeps 5.5 h and starts the next) that starts shift 1 at
+  8:45; the timers are only spares. Watch: the 500 ms stale-quote guard may veto more on the
+  thinner IEX quotes of single stocks; check the "veto" lines in the logs after the first day.
+
 # Facts checked (2026-12-10, Alpaca docs)
 - Crypto fees, lowest tier: 0.15% maker / 0.25% taker. Stocks: $0 commission.
 - Paper accounts can trade crypto in every US state.

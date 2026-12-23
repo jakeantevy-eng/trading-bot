@@ -65,7 +65,8 @@ yourself.
    - fat-finger guard: reject any limit price more than 0.5% from mid
    - Live paper trading only (Jake approved in writing, 2026-12-17; replaces the 2026-12-15
      limits): the bot's balance is the real Alpaca paper balance (about $100,000), split
-     equally between all the strategies that run (27 on 2026-12-18, about $3,700 each). Each
+     equally between all the strategies that run (14 from 2026-12-24, about $7,140 each; each
+     stock strategy trades its own stock and the short copies are off, Jake 2026-12-23). Each
      strategy may use its whole slice: up to its slice held and per order, daily loss 5% of its
      slice, 15% drop from its own peak. Whole account: up to the whole balance held in total,
      one slice per order, daily loss 5% of the balance, 15% drop rule, 1 order/second,

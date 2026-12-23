@@ -1,17 +1,26 @@
 """Starts the cloud trading shifts (GitHub Actions) on time. Fake money, paper account only.
 
-GitHub's timers can fire hours late, so no shift is started by a timer directly. Instead:
-- The alarm clock (.github/workflows/alarm.yml) has several timers, most of them hours early.
-  Each one waits until 8:45 AM New York, then starts shift 1 if nobody has started it today.
-  One that fires after 12:30 PM starts shift 2 instead, if that is missing.
+GitHub's timers can fire hours late or not at all (Wed 12-23: three early timers never went
+off and the spare was 91 minutes late), so the shifts don't depend on them. Instead:
+- Night relay: when shift 2 ends (or a holiday's shift 1 stops by itself), it starts the
+  alarm clock. An alarm that is too early to wait for 8:45 AM inside GitHub's 6-hour limit
+  sleeps 5.5 hours and starts the next alarm, like a relay, through the night and weekends.
+  The last one waits until 8:45 AM New York and starts shift 1. Starting a run this way
+  (workflow_dispatch with the built-in token) happens within seconds, unlike the timers.
+- The alarm clock's timers (.github/workflows/alarm.yml) are only spares that restart the
+  relay if it ever breaks. Alarms share one queue, so two relays merge into one.
+- Any alarm at or after 8:45 starts shift 1 if nobody has started it today; one that fires
+  after 12:30 PM starts shift 2 instead, if that is missing.
 - Shift 1 (8:45 AM to 12:45 PM, hands over without selling) starts shift 2 when it is done.
 - Shift 2 trades until everything is sold by 3:55 PM, then posts the 4:05 PM ranking.
 Holidays and early-close days: the runner itself checks Alpaca's calendar and doesn't trade.
 
 Commands (plain Python with no extra packages, so the alarm needs no install step):
   cloud_shift.py gate <1|2>          may this shift start now? writes go=true/false
-  cloud_shift.py alarm               wait for 8:45 AM, then start whichever shift is missing
+  cloud_shift.py alarm               wait for 8:45 AM (or pass on to the next alarm), then start
+                                     whichever shift is missing
   cloud_shift.py next <job status>   at the end of shift 1: start shift 2
+  cloud_shift.py relay               at the end of shift 2: start the night relay
 """
 
 from __future__ import annotations
@@ -26,7 +35,11 @@ from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
 WORKFLOW = "paper.yml"
+ALARM = "alarm.yml"
 WAKE = 8 * 60 + 45      # the alarm starts shift 1 at 8:45 AM New York
+MAX_WAIT = timedelta(hours=5, minutes=45)  # longest wait that fits in GitHub's 6-hour limit
+NAP = timedelta(hours=5, minutes=30)  # an alarm too early for that sleeps this long, then
+#                                       starts the next alarm
 SHIFT_2 = 12 * 60 + 30  # from here on, a missing shift 2 is started instead of shift 1
 LAST_START = {"1": SHIFT_2, "2": 15 * 60 + 45}  # too late to start this shift after this
 
@@ -110,9 +123,36 @@ def wait_until(mins: int) -> None:
         time.sleep(min(30.0, max(0.5, left.total_seconds())))
 
 
+def next_wake(now: datetime) -> datetime:
+    """When the alarm should act: today's 8:45 AM while today's shifts can still start (even if
+    8:45 has passed: then at once), otherwise 8:45 AM on the next weekday."""
+    ny = now.astimezone(NY)
+    t = ny.replace(hour=WAKE // 60, minute=WAKE % 60, second=0, microsecond=0)
+    if ny.weekday() < 5 and minute(now) < LAST_START["2"]:
+        return t
+    t += timedelta(days=1)
+    while t.weekday() >= 5:
+        t += timedelta(days=1)
+    return t
+
+
+def start_alarm() -> None:
+    """Start the next alarm (the night relay). Alarms share one queue: if one is already
+    waiting there, GitHub drops the older one, so there is never more than one relay."""
+    gh("workflow", "run", ALARM, "--ref", os.environ.get("GITHUB_REF_NAME", "main"))
+    print(f"{datetime.now(NY):%Y-%m-%d %H:%M} New York: started the next alarm.", flush=True)
+
+
 def alarm() -> None:
-    if datetime.now(NY).weekday() >= 5:
-        print("Weekend: nothing to start.")
+    wake = next_wake(datetime.now(UTC))
+    if wake - datetime.now(NY) > MAX_WAIT:
+        nap_until = datetime.now(NY) + NAP
+        print(f"{datetime.now(NY):%a %H:%M} New York: the next shift 1 is {wake:%a %H:%M}, too "
+              f"far off for one run. Sleeping until {nap_until:%a %H:%M}, then passing on to "
+              "the next alarm.", flush=True)
+        while (left := nap_until - datetime.now(NY)) > timedelta(0):
+            time.sleep(min(60.0, max(0.5, left.total_seconds())))
+        start_alarm()
         return
     wait_until(WAKE)
     shift, why = missing(today_so_far(), datetime.now(UTC))
@@ -123,7 +163,9 @@ def alarm() -> None:
 
 def after_shift_1(status: str) -> None:
     if status == "success" and minute(datetime.now(UTC)) < SHIFT_2:
-        print("Shift 1 ended early without a problem (not a full trading day): no shift 2.")
+        print("Shift 1 ended early without a problem (not a full trading day): no shift 2. "
+              "Starting the night relay for the next trading day instead.")
+        start_alarm()
         return
     wait_until(SHIFT_2)  # only waits if shift 1 failed early
     if "2" in today_so_far():
@@ -149,6 +191,8 @@ def main() -> None:
             alarm()
         case ["next", status]:
             after_shift_1(status)
+        case ["relay"]:
+            start_alarm()
         case _:
             sys.exit(__doc__)
 

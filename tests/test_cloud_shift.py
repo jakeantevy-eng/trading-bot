@@ -53,7 +53,7 @@ def test_alarm_starts_the_missing_shift_once() -> None:
 
 @pytest.mark.parametrize(("status", "clock", "already", "want"), [
     ("success", (12, 45), {"1": "in_progress"}, ["2"]),  # the normal hand-over
-    ("success", (8, 47), {"1": "in_progress"}, []),  # holiday: the runner stopped by itself
+    ("success", (8, 47), {"1": "in_progress"}, []),  # holiday: the runner stopped by itself (relay instead)
     ("failure", (12, 45), {"1": "in_progress"}, ["2"]),
     ("success", (12, 45), {"1": "in_progress", "2": "queued"}, []),
 ])
@@ -91,3 +91,81 @@ def test_run_titles_match_what_the_alarm_looks_for() -> None:
     assert "concurrency" not in flow and "concurrency" not in flow["jobs"]["gate"]
     steps = flow["jobs"]["shift"]["steps"]
     assert steps[0]["with"]["ref"] == "${{ github.ref_name }}"  # newest books, not old ones
+
+
+def test_next_wake_is_todays_845_or_the_next_weekday() -> None:
+    assert cs.next_wake(at(2026, 12, 23, 3, 5)) == at(2026, 12, 23, 8, 45)
+    assert cs.next_wake(at(2026, 12, 23, 10, 0)) == at(2026, 12, 23, 8, 45)  # late: act now
+    assert cs.next_wake(at(2026, 12, 23, 16, 5)) == at(2026, 12, 24, 8, 45)
+    assert cs.next_wake(at(2026, 12, 25, 16, 5)) == at(2026, 12, 28, 8, 45)  # Fri -> Mon
+    assert cs.next_wake(at(2026, 12, 26, 9, 0)) == at(2026, 12, 28, 8, 45)  # Saturday
+
+
+class Clock:
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def sleep(self, s: float) -> None:
+        self.now += timedelta(seconds=s)
+
+
+@pytest.mark.parametrize(("start", "relays", "shifts"), [
+    (at(2026, 12, 23, 16, 5), 1, []),  # after shift 2: nap, then pass on
+    (at(2026, 12, 23, 21, 35), 1, []),
+    (at(2026, 12, 24, 3, 5), 0, ["1"]),  # close enough: wait for 8:45, start shift 1
+    (at(2026, 12, 26, 10, 0), 1, []),  # weekend: keep relaying
+])
+def test_alarm_relays_through_the_night(monkeypatch: pytest.MonkeyPatch, start: datetime,
+                                         relays: int, shifts: list[str]) -> None:
+    clock = Clock(start)
+
+    class FakeDT(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[no-untyped-def, override]
+            return clock.now.astimezone(tz) if tz else clock.now
+
+    passed: list[datetime] = []
+    begun: list[str] = []
+    monkeypatch.setattr(cs, "datetime", FakeDT)
+    monkeypatch.setattr(cs.time, "sleep", clock.sleep)
+    monkeypatch.setattr(cs, "today_so_far", dict)
+    monkeypatch.setattr(cs, "start", begun.append)
+    monkeypatch.setattr(cs, "start_alarm", lambda: passed.append(clock.now))
+    cs.alarm()
+    assert len(passed) == relays and begun == shifts
+    assert clock.now - start <= cs.MAX_WAIT  # every alarm fits in GitHub's 6-hour limit
+    if shifts:
+        assert clock.now.astimezone(NY).strftime("%H:%M") == "08:45"
+
+
+def test_one_relay_chain_covers_a_whole_weekend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Friday 4:05 PM to Monday 8:45 AM, alarm after alarm, ends with shift 1 on time."""
+    clock = Clock(at(2026, 12, 25, 16, 5))
+
+    class FakeDT(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[no-untyped-def, override]
+            return clock.now.astimezone(tz) if tz else clock.now
+
+    begun: list[str] = []
+    relays = [0]
+    monkeypatch.setattr(cs, "datetime", FakeDT)
+    monkeypatch.setattr(cs.time, "sleep", clock.sleep)
+    monkeypatch.setattr(cs, "today_so_far", dict)
+    monkeypatch.setattr(cs, "start", begun.append)
+    monkeypatch.setattr(cs, "start_alarm", lambda: relays.__setitem__(0, relays[0] + 1))
+    while not begun:
+        before = relays[0]
+        cs.alarm()
+        assert begun or relays[0] == before + 1
+        clock.now += timedelta(minutes=1)  # GitHub takes a moment to start the next one
+    assert begun == ["1"] and relays[0] == 11
+    assert clock.now.astimezone(NY).strftime("%a %H:%M") == "Mon 08:46"
+
+
+def test_shift_2_and_a_late_shift_2_start_the_relay() -> None:
+    flow = yaml.safe_load((FLOWS / "paper.yml").read_text())
+    gate = [s.get("run", "") for s in flow["jobs"]["gate"]["steps"]]
+    shift = [s.get("run", "") for s in flow["jobs"]["shift"]["steps"]]
+    assert any(r.endswith("cloud_shift.py relay") for r in gate)
+    assert any(r.endswith("cloud_shift relay") for r in shift)

@@ -272,14 +272,23 @@ def all_config_books() -> list[Book]:
 
 
 def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path) -> None:
-    from trading_bot.execution.paper_runner import build
+    import yaml
 
-    fb = FakeBroker({"SPY": session(2, wave) + session(3, wave)}, COSTS)
+    from trading_bot.execution.paper_runner import ROOT, build
+
+    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+    own = {s["label"]: s.get("symbol", "SPY") for s in cfg["paper"]["strategies"]}
+    fb = FakeBroker({s: session(2, wave) + session(3, wave) for s in {"SPY", *own.values()}},
+                    COSTS)
     r = build(fb, tmp_path, tmp_path, kill_path=tmp_path / "KILL")  # the real config.yaml
     books = r.books
-    n = 27  # 12 before, 29 news, 44 options, 13 short versions (Jake, 2026-12-17)
+    n = 14  # 12 before, 29 news, 44 options; short copies off (Jake, 2026-12-23)
     assert len(books) == n and len({b.label for b in books}) == n
-    assert sum(b.label.endswith("_short") for b in books) == 13
+    assert not any(b.label.endswith("_short") for b in books)
+    # each stock strategy trades its own stock, so they don't cancel each other out
+    stock = [b for b in books if b.label not in ("news_day", "options_0dte")]
+    assert len({b.strategy.symbols for b in stock}) == len(stock) == 12
+    assert all(b.strategy.symbols == (own[b.label],) for b in stock)
     each = 100_000 / n
     acct = r.risk.limits  # approved by Jake 2026-12-17, paper only
     assert (acct.max_position, acct.max_gross) == (100_000.0, 100_000.0)
@@ -316,7 +325,8 @@ def test_every_config_strategy_runs_with_own_label_and_pretend_50(tmp_path: Path
         assert saved[b.label]["closed_pnl"] == pytest.approx(b.closed)
     orders = {e["strategy"] for e in ev if e["kind"] == "order"}
     assert len(orders) >= 3  # several different strategies really traded
-    assert any(x.endswith("_short") for x in orders)  # and some sold short
+    traded = {row[0] for row in r.ledger.db.execute("SELECT DISTINCT symbol FROM orders")}
+    assert len(traded - {"SPY"}) >= 2  # and on their own stocks, not just SPY
     assert "order_rejected" not in (tmp_path / "alerts.log").read_text() if (
         tmp_path / "alerts.log").exists() else True  # never asked Alpaca to flip in one go
 
