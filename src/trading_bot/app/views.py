@@ -121,9 +121,9 @@ def cloud_ran_today() -> dict[str, Any]:
         try:
             out = subprocess.run(
                 ["gh", "run", "list", "--workflow", "paper.yml", "--created", today, "--json",
-                 "status,conclusion,event"], capture_output=True, text=True, timeout=15,
+                 "status,conclusion,displayTitle"], capture_output=True, text=True, timeout=15,
                 cwd=ROOT, check=True).stdout
-            runs = [r for r in json.loads(out) if r.get("event") != "workflow_dispatch"]
+            runs = [r for r in json.loads(out) if r["displayTitle"].startswith("Shift")]
         except (subprocess.SubprocessError, FileNotFoundError, json.JSONDecodeError):
             return {"ok": None, "text": "cloud bot: status unknown"}
         if any(r["status"] != "completed" for r in runs):

@@ -140,6 +140,13 @@ State: project progress tracker (not a rules file). Last updated 2026-12-17 (Pha
   decisions; private repo jakeantevy-eng/swift-steady-research with the research-week workflow).
 - 2026-12-18 IN-APP ALERTS: bell, banner, sidebar dots, Pitch room watched list, Confirm after
   the cooling-off day; macOS notifications removed. Store: company/private/alerts.json.
+- 2026-12-22 ON-TIME STARTS: on Tue 12-22 GitHub's timers fired ~6.5 h late, so both shifts
+  skipped ("too late") and nothing traded. Now .github/workflows/alarm.yml goes off from 3:17 AM
+  (several timers), waits until 8:45 AM New York and starts shift 1; shift 1 starts shift 2 when
+  it hands over; a spare alarm (~12:57 PM winter) starts shift 2 if it is missing. The old shift
+  timers in paper.yml are gone. Each shift now loads the newest saved books (before, a shift 2
+  that waited in line would have loaded the books from before shift 1). Limits, keys and trading
+  rules unchanged. On time = Actions page shows "Shift 1 (morning)" started about 8:45 AM.
 - Open: Jake adds CLAUDE_CODE_OAUTH_TOKEN to the research repo (claude setup-token) so the
   research week can run; Jake allows the mic (and Documents access) for Swift & Steady; Jake
   picks the first niche company (Mia's list in the Research chat); Part D (practice runs) still

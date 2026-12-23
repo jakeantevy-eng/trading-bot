@@ -1,0 +1,33 @@
+# Alarm clock for the paper trading bot (fake money). GitHub's timers can fire hours late, so
+# these go off early and wait until 8:45 AM New York before starting shift 1. The later ones are
+# spares: they do nothing if the shifts are already running, and start whichever is missing.
+# Times are UTC, off the hour because GitHub is busiest on the hour. Never trades by itself.
+name: alarm clock
+
+on:
+  schedule:
+    - cron: "17 8 * * 1-5"   # 3:17 AM New York in winter, 4:17 in summer
+    - cron: "17 10 * * 1-5"
+    - cron: "17 12 * * 1-5"
+    - cron: "17 14 * * 1-5"  # spare: 9:17 AM winter, 10:17 summer
+    - cron: "57 17 * * 1-5"  # spare for shift 2: 12:57 PM winter, 1:57 summer
+  workflow_dispatch:
+
+concurrency:
+  group: alarm-clock  # one alarm at a time, so two can't both start a shift
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write  # to start the paper trading workflow
+
+jobs:
+  alarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for 8:45 AM New York, then start the shift that is missing
+        run: python3 src/trading_bot/ops/cloud_shift.py alarm
