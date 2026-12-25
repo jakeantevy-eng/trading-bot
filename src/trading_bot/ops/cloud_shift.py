@@ -123,12 +123,13 @@ def wait_until(mins: int) -> None:
         time.sleep(min(30.0, max(0.5, left.total_seconds())))
 
 
-def next_wake(now: datetime) -> datetime:
+def next_wake(now: datetime, started: dict[str, str] | None = None) -> datetime:
     """When the alarm should act: today's 8:45 AM while today's shifts can still start (even if
-    8:45 has passed: then at once), otherwise 8:45 AM on the next weekday."""
+    8:45 has passed: then at once), otherwise 8:45 AM on the next weekday. Once today's shift 2
+    has been started, today is done: the next weekday."""
     ny = now.astimezone(NY)
     t = ny.replace(hour=WAKE // 60, minute=WAKE % 60, second=0, microsecond=0)
-    if ny.weekday() < 5 and minute(now) < LAST_START["2"]:
+    if ny.weekday() < 5 and minute(now) < LAST_START["2"] and "2" not in (started or {}):
         return t
     t += timedelta(days=1)
     while t.weekday() >= 5:
@@ -144,7 +145,7 @@ def start_alarm() -> None:
 
 
 def alarm() -> None:
-    wake = next_wake(datetime.now(UTC))
+    wake = next_wake(datetime.now(UTC), today_so_far())
     if wake - datetime.now(NY) > MAX_WAIT:
         nap_until = datetime.now(NY) + NAP
         print(f"{datetime.now(NY):%a %H:%M} New York: the next shift 1 is {wake:%a %H:%M}, too "
@@ -155,7 +156,17 @@ def alarm() -> None:
         start_alarm()
         return
     wait_until(WAKE)
-    shift, why = missing(today_so_far(), datetime.now(UTC))
+    started = today_so_far()
+    shift, why = missing(started, datetime.now(UTC))
+    if (shift is None and started.get("1") == "completed" and "2" not in started
+            and minute(datetime.now(UTC)) < SHIFT_2):
+        # shift 1 stood down early (holiday or short day) and started this alarm: start shift 2
+        # at 12:30, which stands down too and passes the relay on to the next trading day
+        print(f"{datetime.now(NY):%H:%M} New York: shift 1 is over early (no full trading day). "
+              "Starting shift 2 at 12:30 to keep the relay going.", flush=True)
+        wait_until(SHIFT_2)
+        started = today_so_far()
+        shift, why = missing(started, datetime.now(UTC))
     print(f"{datetime.now(NY):%H:%M} New York: {why}.", flush=True)
     if shift:
         start(shift)

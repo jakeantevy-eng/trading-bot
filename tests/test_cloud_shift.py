@@ -178,3 +178,45 @@ def test_shift_2_and_a_late_shift_2_start_the_relay() -> None:
     shift = [s.get("run", "") for s in flow["jobs"]["shift"]["steps"]]
     assert any(r.endswith("cloud_shift.py relay") for r in gate)
     assert any(r.endswith("cloud_shift relay") for r in shift)
+
+
+def run_alarm(monkeypatch: pytest.MonkeyPatch, now: datetime,
+              started: dict[str, str]) -> tuple[list[str], list[datetime], Clock]:
+    clock = Clock(now)
+
+    class FakeDT(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[no-untyped-def, override]
+            return clock.now.astimezone(tz) if tz else clock.now
+
+    begun: list[str] = []
+    passed: list[datetime] = []
+    monkeypatch.setattr(cs, "datetime", FakeDT)
+    monkeypatch.setattr(cs.time, "sleep", clock.sleep)
+    monkeypatch.setattr(cs, "today_so_far", lambda: started)
+    monkeypatch.setattr(cs, "start", begun.append)
+    monkeypatch.setattr(cs, "start_alarm", lambda: passed.append(clock.now))
+    cs.alarm()
+    return begun, passed, clock
+
+
+def test_holiday_keeps_the_relay_going(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Thu 12-24 (early close): shift 1 stood down at 8:46 and started an alarm. That alarm
+    must not just stop (it did): it starts shift 2 at 12:30, which stands down and relays on."""
+    begun, passed, clock = run_alarm(monkeypatch, at(2026, 12, 24, 8, 46), {"1": "completed"})
+    assert begun == ["2"] and not passed
+    assert clock.now.astimezone(NY).strftime("%H:%M") == "12:30"
+
+
+def test_after_shift_2_today_is_done_even_before_345(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A holiday's shift 2 stands down at 12:31 and starts an alarm: it naps and relays."""
+    assert cs.next_wake(at(2026, 12, 24, 12, 31), {"1": "completed", "2": "completed"}) == \
+        at(2026, 12, 25, 8, 45)
+    begun, passed, _ = run_alarm(monkeypatch, at(2026, 12, 24, 12, 31),
+                                 {"1": "completed", "2": "completed"})
+    assert begun == [] and len(passed) == 1
+
+
+def test_alarm_while_shift_1_runs_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    begun, passed, _ = run_alarm(monkeypatch, at(2026, 12, 28, 10, 17), {"1": "in_progress"})
+    assert begun == [] and passed == []
